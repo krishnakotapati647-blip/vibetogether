@@ -24,6 +24,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/services/api';
 import { setPendingLocalFile, formatFileSize, parseYouTubeVideoId } from '@/lib/utils';
+import { saveLocalFileToStorage } from '@/lib/localFileStorage';
 
 export default function CreatePartyPage() {
   const router = useRouter();
@@ -109,9 +110,10 @@ export default function CreatePartyPage() {
         sessionStorage.setItem(`room_${room.publicId}_yt`, vid);
       }
 
-      // If Local Video File provided, register it in memory for instant room load
+      // If Local Video File provided, register it in memory and IndexedDB for instant room load & refresh persistence
       if (mediaType === 'local' && localFile) {
         setPendingLocalFile(localFile, room.publicId);
+        await saveLocalFileToStorage(room.publicId, localFile, 0);
       }
 
       router.push(`/room/${room.publicId}`);

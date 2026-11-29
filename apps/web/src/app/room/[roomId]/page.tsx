@@ -50,6 +50,11 @@ import { SOCKET_EVENTS, PlaybackState } from '@vibetogether/shared';
 import { QRCodeSVG } from 'qrcode.react';
 import { getPendingLocalFile, formatFileSize, parseYouTubeVideoId } from '@/lib/utils';
 import {
+  saveLocalFileToStorage,
+  getLocalFileFromStorage,
+  updateLocalFilePosition,
+} from '@/lib/localFileStorage';
+import {
   Room as LiveKitRoom,
   RoomEvent,
   Track,
@@ -211,23 +216,45 @@ export default function WatchPartyRoom() {
           });
         }
 
-        // Auto-load pending local video file from party creator if available
-        const pendingLocal = getPendingLocalFile(roomId);
-        if (pendingLocal) {
-          setLocalFile(pendingLocal);
-          const objUrl = URL.createObjectURL(pendingLocal);
+        // Auto-load local video file (from pending memory or IndexedDB persistence across refreshes)
+        let resolvedLocalFile = getPendingLocalFile(roomId);
+        let savedPositionSec = 0;
+        if (!resolvedLocalFile) {
+          const cached = await getLocalFileFromStorage(roomId);
+          if (cached) {
+            resolvedLocalFile = cached.file;
+            savedPositionSec = cached.lastPositionSec || 0;
+          }
+        }
+        if (resolvedLocalFile) {
+          setLocalFile(resolvedLocalFile);
+          const objUrl = URL.createObjectURL(resolvedLocalFile);
           setLocalVideoUrl(objUrl);
           setMediaType('local');
-          computeFileFingerprint(pendingLocal, 7200).then((fp) => {
+          saveLocalFileToStorage(roomId, resolvedLocalFile, savedPositionSec);
+
+          computeFileFingerprint(resolvedLocalFile, 7200).then((fp) => {
             setFingerprintStatus(`Verified: ${fp.name} (${formatFileSize(fp.sizeBytes)})`);
-            socket.emit(SOCKET_EVENTS.VIDEO_LOAD, {
-              mediaType: 'local',
-              mediaId: fp.partialHash,
-              title: fp.name,
-            });
+            if (roomData.hostId === currentUser.id) {
+              socket.emit(SOCKET_EVENTS.VIDEO_LOAD, {
+                roomId,
+                publicId: roomId,
+                mediaType: 'local',
+                mediaId: fp.partialHash,
+                title: fp.name,
+              });
+            }
           }).catch(() => {
-            setFingerprintStatus(`Loaded: ${pendingLocal.name}`);
+            setFingerprintStatus(`Loaded: ${resolvedLocalFile!.name}`);
           });
+
+          if (savedPositionSec > 0) {
+            setTimeout(() => {
+              if (localVideoRef.current) {
+                localVideoRef.current.currentTime = savedPositionSec;
+              }
+            }, 300);
+          }
         }
 
         socket.on(SOCKET_EVENTS.ROOM_SNAPSHOT, (snapshot: any) => {
@@ -235,11 +262,18 @@ export default function WatchPartyRoom() {
           const pList = snapshot.participants || [];
           setParticipants(pList);
           pList.forEach((p: any) => {
-            const sid = p.id || p.socketId;
-            if (sid && socket.id && socket.id < sid) {
+            const sid = p.socketId || p.id;
+            if (sid && sid !== socket.id) {
               getOrCreatePeerConnection(sid, true);
+              sendOfferToPeer(sid);
             }
           });
+          if (snapshot.avStates) {
+            setPeerAvStates((prev) => ({
+              ...prev,
+              ...snapshot.avStates,
+            }));
+          }
           if (snapshot.playback) {
             setPlaybackState(snapshot.playback);
             playbackStateRef.current = snapshot.playback;
@@ -252,15 +286,32 @@ export default function WatchPartyRoom() {
                   startSeconds: Math.max(0, Math.floor((snapshot.playback.anchorPositionMs || 0) / 1000)),
                 });
               }
+            } else if (snapshot.playback.mediaType === 'local') {
+              const targetSec = (snapshot.playback.anchorPositionMs || 0) / 1000;
+              if (localVideoRef.current && targetSec > 0) {
+                localVideoRef.current.currentTime = targetSec;
+                if (snapshot.playback.status === 'playing') {
+                  localVideoRef.current.play().catch(() => {});
+                } else {
+                  localVideoRef.current.pause();
+                }
+              }
             }
           }
         });
 
         socket.on(SOCKET_EVENTS.ROOM_PARTICIPANT_JOINED, (data: any) => {
-          setParticipants((prev) => [...prev, data]);
+          setParticipants((prev) => {
+            if (prev.some((p) => (p.socketId && p.socketId === data.socketId) || (p.userId && p.userId === data.userId))) {
+              return prev;
+            }
+            return [...prev, data];
+          });
           showToast(`👋 ${data.displayName || 'A friend'} joined the party!`, 'success');
-          if (socket.id && data.socketId && socket.id < data.socketId) {
-            getOrCreatePeerConnection(data.socketId, true);
+          const sid = data.socketId || data.id;
+          if (sid && sid !== socket.id) {
+            getOrCreatePeerConnection(sid, true);
+            sendOfferToPeer(sid);
           }
         });
 
@@ -441,6 +492,20 @@ export default function WatchPartyRoom() {
     ],
   };
 
+  const sendOfferToPeer = async (targetSocketId: string) => {
+    try {
+      const pc = getOrCreatePeerConnection(targetSocketId, false);
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+      await pc.setLocalDescription(offer);
+      socketRef.current?.emit('webrtc:signal', {
+        targetSocketId,
+        signal: { type: 'offer', sdp: pc.localDescription },
+      });
+    } catch (err) {
+      console.warn('sendOfferToPeer note:', targetSocketId, err);
+    }
+  };
+
   const getOrCreatePeerConnection = (targetSocketId: string, isInitiator: boolean): RTCPeerConnection => {
     if (peerConnectionsRef.current.has(targetSocketId)) {
       return peerConnectionsRef.current.get(targetSocketId)!;
@@ -449,28 +514,28 @@ export default function WatchPartyRoom() {
     const pc = new RTCPeerConnection(ICE_CONFIG);
     peerConnectionsRef.current.set(targetSocketId, pc);
 
-    // Pre-create transceivers so SDP negotiation always supports two-way audio & video
-    pc.addTransceiver('audio', { direction: 'sendrecv' });
-    pc.addTransceiver('video', { direction: 'sendrecv' });
-
-    // Attach active tracks if any
+    // If local tracks are already active, add them to this peer connection
     if (localStreamRef.current) {
-      const audioTrack = localStreamRef.current.getAudioTracks()[0];
-      const videoTrack = localStreamRef.current.getVideoTracks()[0];
-      pc.getTransceivers().forEach((t) => {
-        if (t.receiver.track?.kind === 'audio' && audioTrack) {
-          t.sender.replaceTrack(audioTrack);
-        } else if (t.receiver.track?.kind === 'video' && videoTrack) {
-          t.sender.replaceTrack(videoTrack);
-        }
+      localStreamRef.current.getTracks().forEach((track) => {
+        pc.addTrack(track, localStreamRef.current!);
       });
+    }
+
+    // Ensure audio and video transceivers exist so offers/answers negotiate both media kinds
+    const hasAudio = pc.getTransceivers().some((t) => t.receiver.track?.kind === 'audio');
+    if (!hasAudio) {
+      pc.addTransceiver('audio', { direction: 'sendrecv' });
+    }
+    const hasVideo = pc.getTransceivers().some((t) => t.receiver.track?.kind === 'video');
+    if (!hasVideo) {
+      pc.addTransceiver('video', { direction: 'sendrecv' });
     }
 
     pc.onicecandidate = (event) => {
       if (event.candidate && socketRef.current) {
         socketRef.current.emit('webrtc:signal', {
           targetSocketId,
-          signal: { type: 'candidate', candidate: event.candidate },
+          signal: { type: 'candidate', candidate: event.candidate.toJSON ? event.candidate.toJSON() : event.candidate },
         });
       }
     };
@@ -495,33 +560,9 @@ export default function WatchPartyRoom() {
     };
 
     if (isInitiator) {
-      pc.onnegotiationneeded = async () => {
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socketRef.current?.emit('webrtc:signal', {
-            targetSocketId,
-            signal: { type: 'offer', sdp: pc.localDescription },
-          });
-        } catch (err) {
-          console.warn('Peer offer negotiation error:', err);
-        }
-      };
-
-      setTimeout(async () => {
-        try {
-          if (pc.signalingState === 'stable') {
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            socketRef.current?.emit('webrtc:signal', {
-              targetSocketId,
-              signal: { type: 'offer', sdp: pc.localDescription },
-            });
-          }
-        } catch (err) {
-          console.warn('Initial offer dispatch note:', err);
-        }
-      }, 100);
+      setTimeout(() => {
+        sendOfferToPeer(targetSocketId);
+      }, 50);
     }
 
     return pc;
@@ -532,6 +573,10 @@ export default function WatchPartyRoom() {
     if (!roomId) return;
     try {
       setLkConnecting(true);
+      const lkTimeout = setTimeout(() => {
+        setLkConnecting(false);
+      }, 3500);
+
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL || 'https://vibetogether-api-8vrj.onrender.com'}/api/rooms/${roomId}/livekit-token`,
         {
@@ -544,7 +589,7 @@ export default function WatchPartyRoom() {
       );
       const lkData = await res.json().catch(() => ({}));
       if (!res.ok || !lkData?.token || !lkData?.url) {
-        console.warn('LiveKit token mint info:', lkData);
+        clearTimeout(lkTimeout);
         setLkConnecting(false);
         return;
       }
@@ -556,6 +601,7 @@ export default function WatchPartyRoom() {
       lkRoomRef.current = room;
 
       room.on(RoomEvent.Connected, () => {
+        clearTimeout(lkTimeout);
         setLkConnected(true);
         setLkConnecting(false);
         setRemoteParticipants(Array.from(room.remoteParticipants.values()));
@@ -601,10 +647,12 @@ export default function WatchPartyRoom() {
       });
 
       await room.connect(lkData.url, lkData.token).catch((err) => {
-        console.warn('LiveKit cloud connection notice (falling back to peer WebRTC):', err?.message || err);
+        console.warn('LiveKit cloud fallback to peer WebRTC:', err?.message || err);
       });
+      clearTimeout(lkTimeout);
     } catch (err: any) {
       console.warn('LiveKit connect note:', err?.message || err);
+    } finally {
       setLkConnecting(false);
     }
   }
@@ -648,20 +696,22 @@ export default function WatchPartyRoom() {
 
       // Broadcast AV state to all peers
       socketRef.current?.emit('av:state_change', {
+        roomId,
         publicId: roomId,
         micEnabled,
         camEnabled: nextState,
       });
 
-      // Update video transceiver on all peer connections
-      peerConnectionsRef.current.forEach((pc) => {
-        const videoTransceiver = pc.getTransceivers().find(
-          (t) => t.receiver.track?.kind === 'video' || t.sender.track?.kind === 'video'
-        );
-        if (videoTransceiver) {
-          videoTransceiver.sender.replaceTrack(videoTrack);
+      // Update video transceiver and renegotiate on all peer connections
+      for (const [targetSocketId, pc] of peerConnectionsRef.current.entries()) {
+        const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (sender) {
+          await sender.replaceTrack(videoTrack).catch(() => {});
+        } else if (videoTrack && localStreamRef.current) {
+          pc.addTrack(videoTrack, localStreamRef.current);
         }
-      });
+        sendOfferToPeer(targetSocketId);
+      }
 
       // Also update LiveKit if connected (without throwing alert if not connected)
       const room = lkRoomRef.current;
@@ -707,20 +757,22 @@ export default function WatchPartyRoom() {
 
       // Broadcast AV state to peers
       socketRef.current?.emit('av:state_change', {
+        roomId,
         publicId: roomId,
         micEnabled: nextState,
         camEnabled,
       });
 
-      // Update audio transceiver on all peers
-      peerConnectionsRef.current.forEach((pc) => {
-        const audioTransceiver = pc.getTransceivers().find(
-          (t) => t.receiver.track?.kind === 'audio' || t.sender.track?.kind === 'audio'
-        );
-        if (audioTransceiver) {
-          audioTransceiver.sender.replaceTrack(audioTrack);
+      // Update audio transceiver and renegotiate on all peers
+      for (const [targetSocketId, pc] of peerConnectionsRef.current.entries()) {
+        const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+        if (sender) {
+          await sender.replaceTrack(audioTrack).catch(() => {});
+        } else if (audioTrack && localStreamRef.current) {
+          pc.addTrack(audioTrack, localStreamRef.current);
         }
-      });
+        sendOfferToPeer(targetSocketId);
+      }
 
       // Also update LiveKit if connected
       const room = lkRoomRef.current;
@@ -771,18 +823,30 @@ export default function WatchPartyRoom() {
     const posMs = Math.round(video.currentTime * 1000);
     const currentState = playbackStateRef.current;
 
+    setPlaybackState((prev) => ({
+      ...prev,
+      status: action === 'play' ? 'playing' : action === 'pause' ? 'paused' : prev.status,
+      anchorPositionMs: posMs,
+    }));
+
     if (action === 'play') {
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PLAY, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: posMs,
       });
     } else if (action === 'pause') {
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PAUSE, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: posMs,
       });
     } else if (action === 'seek') {
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_SEEK, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: posMs,
       });
@@ -847,12 +911,18 @@ export default function WatchPartyRoom() {
 
     // 1 = PLAYING, 2 = PAUSED
     if (playerState === 1 && currentState.status !== 'playing') {
+      setPlaybackState((prev) => ({ ...prev, status: 'playing', anchorPositionMs: currentTimeMs }));
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PLAY, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: currentTimeMs,
       });
     } else if (playerState === 2 && currentState.status !== 'paused') {
+      setPlaybackState((prev) => ({ ...prev, status: 'paused', anchorPositionMs: currentTimeMs }));
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PAUSE, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: currentTimeMs,
       });
@@ -900,14 +970,15 @@ export default function WatchPartyRoom() {
   const togglePlayPause = () => {
     if (!socketRef.current) return;
     const currentState = playbackStateRef.current;
-    let isCurrentlyPlaying = currentState.status === 'playing';
+    let isCurrentlyPlaying = false;
 
     if (mediaType === 'youtube' && ytPlayerRef.current?.getPlayerState) {
       const ytState = ytPlayerRef.current.getPlayerState();
-      if (ytState === 1) isCurrentlyPlaying = true;
-      if (ytState === 2) isCurrentlyPlaying = false;
+      isCurrentlyPlaying = ytState === 1;
     } else if (mediaType === 'local' && localVideoRef.current) {
       isCurrentlyPlaying = !localVideoRef.current.paused;
+    } else {
+      isCurrentlyPlaying = currentState.status === 'playing';
     }
 
     let currentPosMs = 0;
@@ -917,15 +988,27 @@ export default function WatchPartyRoom() {
       currentPosMs = Math.round((localVideoRef.current.currentTime || 0) * 1000);
     } else if (mediaType === 'partyclock') {
       currentPosMs = partyClockSeconds * 1000;
+    } else {
+      currentPosMs = currentState.anchorPositionMs || 0;
     }
 
     if (isCurrentlyPlaying) {
+      if (localVideoRef.current) localVideoRef.current.pause();
+      if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
+      setPlaybackState((prev) => ({ ...prev, status: 'paused', anchorPositionMs: currentPosMs }));
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PAUSE, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: currentPosMs,
       });
     } else {
+      if (localVideoRef.current) localVideoRef.current.play().catch(() => {});
+      if (ytPlayerRef.current?.playVideo) ytPlayerRef.current.playVideo();
+      setPlaybackState((prev) => ({ ...prev, status: 'playing', anchorPositionMs: currentPosMs }));
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PLAY, {
+        roomId,
+        publicId: roomId,
         baseVersion: currentState.version,
         positionMs: currentPosMs,
       });
@@ -941,17 +1024,35 @@ export default function WatchPartyRoom() {
     const url = URL.createObjectURL(file);
     setLocalVideoUrl(url);
 
+    // Save to IndexedDB persistence immediately
+    await saveLocalFileToStorage(roomId, file, localVideoRef.current?.currentTime || 0);
+
     // Compute fingerprint
     setFingerprintStatus('Verifying file integrity...');
     const fp = await computeFileFingerprint(file, 7200);
     setFingerprintStatus(`Verified: ${fp.name} (${(fp.sizeBytes / 1024 / 1024).toFixed(1)} MB)`);
 
-    if (socketRef.current) {
+    if (isHost && socketRef.current) {
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_LOAD, {
+        roomId,
+        publicId: roomId,
         mediaType: 'local',
         mediaId: fp.partialHash,
         title: fp.name,
       });
+    } else {
+      // Guest: sync to room playback state immediately
+      if (localVideoRef.current && playbackStateRef.current) {
+        const targetSec = (playbackStateRef.current.anchorPositionMs || 0) / 1000;
+        if (targetSec > 0) {
+          localVideoRef.current.currentTime = targetSec;
+        }
+        if (playbackStateRef.current.status === 'playing') {
+          localVideoRef.current.play().catch(() => {});
+        } else {
+          localVideoRef.current.pause();
+        }
+      }
     }
   };
 
@@ -1176,6 +1277,11 @@ export default function WatchPartyRoom() {
                       onPlay={() => handleLocalMediaAction('play')}
                       onPause={() => handleLocalMediaAction('pause')}
                       onSeeked={() => handleLocalMediaAction('seek')}
+                      onTimeUpdate={() => {
+                        if (localVideoRef.current && localVideoRef.current.currentTime > 0) {
+                          updateLocalFilePosition(roomId, localVideoRef.current.currentTime);
+                        }
+                      }}
                     />
                     {/* Top overlay metadata bar */}
                     <div className="absolute top-3 left-3 right-3 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10 text-xs">
@@ -1442,25 +1548,26 @@ export default function WatchPartyRoom() {
 
               {/* Remote Participants Tiles (Live WebRTC Mesh + LiveKit) */}
               {participants
-                .filter((p) => p.userId !== user?.id && p.socketId !== socketRef.current?.id)
+                .filter((p) => p.userId !== user?.id && (p.socketId || p.id) !== socketRef.current?.id)
                 .map((p) => {
-                  const peerStream = remoteStreams[p.socketId] || remoteStreams[p.userId] || (p.id ? remoteStreams[p.id] : undefined);
-                  const avState = peerAvStates[p.socketId] || peerAvStates[p.userId] || (p.id ? peerAvStates[p.id] : undefined);
-                  const lkPeer = remoteParticipants.find((rp) => rp.identity === p.userId || rp.identity === p.socketId);
+                  const sid = p.socketId || p.id;
+                  const peerStream = (sid ? remoteStreams[sid] : undefined) || (p.userId ? remoteStreams[p.userId] : undefined);
+                  const avState = (sid ? peerAvStates[sid] : undefined) || (p.userId ? peerAvStates[p.userId] : undefined);
+                  const lkPeer = remoteParticipants.find((rp) => rp.identity === p.userId || (sid && rp.identity === sid));
 
                   return (
                     <RemoteParticipantTile
-                      key={p.socketId || p.userId || p.id}
+                      key={sid || p.userId || Math.random().toString()}
                       participant={p}
                       stream={peerStream}
                       avState={avState}
                       lkPeer={lkPeer}
-                      isSpeaking={activeSpeakers.includes(p.userId || '') || activeSpeakers.includes(p.socketId || '')}
+                      isSpeaking={activeSpeakers.includes(p.userId || '') || (sid ? activeSpeakers.includes(sid) : false)}
                     />
                   );
                 })}
 
-              {participants.filter((p) => p.userId !== user?.id && p.socketId !== socketRef.current?.id).length === 0 && (
+              {participants.filter((p) => p.userId !== user?.id && (p.socketId || p.id) !== socketRef.current?.id).length === 0 && (
                 <div className="flex items-center justify-center h-20 sm:h-24 px-4 rounded-xl border border-dashed border-white/10 bg-white/[0.02] text-[11px] text-zinc-400">
                   Invite friends to join video call with the Invite button above 🚀
                 </div>

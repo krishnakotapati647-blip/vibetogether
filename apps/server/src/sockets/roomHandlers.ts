@@ -21,6 +21,9 @@ const socketUsers = new Map<string, SocketUser>();
 // roomId -> current host userId
 export const roomHosts = new Map<string, string>();
 
+// roomId -> Map of socketId/userId -> { micEnabled: boolean, camEnabled: boolean }
+export const roomAvStates = new Map<string, Map<string, { micEnabled: boolean; camEnabled: boolean }>>();
+
 // ─── Helpers ────────────────────────────────────────────────
 function joinRoom(roomId: string, socketId: string) {
   if (!roomMembers.has(roomId)) {
@@ -41,9 +44,11 @@ function leaveRoom(roomId: string, socketId: string) {
     if (members.size === 0) {
       roomMembers.delete(roomId);
       roomHosts.delete(roomId);
+      roomAvStates.delete(roomId);
     }
   }
   socketRooms.get(socketId)?.delete(roomId);
+  roomAvStates.get(roomId)?.delete(socketId);
 }
 
 /** Returns the room a socket is currently in, or null. */
@@ -184,6 +189,7 @@ export function roomHandlers(
         playback,
         participants: participants.map((p) => ({
           id: p.socketId,
+          socketId: p.socketId,
           userId: p.userId,
           guestId: p.isGuest ? p.userId : null,
           displayName: p.displayName,
@@ -193,6 +199,7 @@ export function roomHandlers(
           isOnline: true,
         })),
         chat,
+        avStates: Object.fromEntries(roomAvStates.get(publicId) ?? new Map()),
         serverNow: Date.now(),
       };
 
@@ -261,11 +268,18 @@ export function roomHandlers(
     }
   });
 
-  socket.on('av:state_change', (data: { publicId: string; micEnabled: boolean; camEnabled: boolean }) => {
+  socket.on('av:state_change', (data: { publicId?: string; roomId?: string; micEnabled: boolean; camEnabled: boolean }) => {
     try {
-      const roomId = data?.publicId ?? getRoomForSocket(socket.id);
+      const roomId = data?.roomId ?? data?.publicId ?? getRoomForSocket(socket.id);
       if (roomId) {
-        socket.to(roomId).emit('av:state_broadcast', {
+        if (!roomAvStates.has(roomId)) {
+          roomAvStates.set(roomId, new Map());
+        }
+        const stateObj = { micEnabled: !!data.micEnabled, camEnabled: !!data.camEnabled };
+        roomAvStates.get(roomId)!.set(socket.id, stateObj);
+        roomAvStates.get(roomId)!.set(user.id, stateObj);
+
+        io.to(roomId).emit('av:state_broadcast', {
           socketId: socket.id,
           userId: user.id,
           micEnabled: !!data.micEnabled,

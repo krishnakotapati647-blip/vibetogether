@@ -52,7 +52,8 @@ export function videoHandlers(
   // ── video:load ────────────────────────────────────────────
   socket.on(SOCKET_EVENTS.VIDEO_LOAD, (data: unknown) => {
     try {
-      const roomId = getRoomForSocket(socket.id);
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
       if (!roomId) {
         socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
           code: 'NOT_IN_ROOM',
@@ -104,10 +105,10 @@ export function videoHandlers(
   // ── video:play ────────────────────────────────────────────
   socket.on(SOCKET_EVENTS.VIDEO_PLAY, (data: unknown) => {
     try {
-      const roomId = getRoomForSocket(socket.id);
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
@@ -162,10 +163,10 @@ export function videoHandlers(
   // ── video:pause ───────────────────────────────────────────
   socket.on(SOCKET_EVENTS.VIDEO_PAUSE, (data: unknown) => {
     try {
-      const roomId = getRoomForSocket(socket.id);
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
@@ -220,10 +221,10 @@ export function videoHandlers(
   // ── video:seek ────────────────────────────────────────────
   socket.on(SOCKET_EVENTS.VIDEO_SEEK, (data: unknown) => {
     try {
-      const roomId = getRoomForSocket(socket.id);
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
