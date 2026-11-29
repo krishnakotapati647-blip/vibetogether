@@ -47,6 +47,7 @@ import { getSocket } from '@/services/socket';
 import { ClockSync, SyncController, computeFileFingerprint } from '@/lib/syncEngine';
 import { SOCKET_EVENTS, PlaybackState } from '@vibetogether/shared';
 import { QRCodeSVG } from 'qrcode.react';
+import { getPendingLocalFile, formatFileSize } from '@/lib/utils';
 
 export default function WatchPartyRoom() {
   const params = useParams();
@@ -161,6 +162,25 @@ export default function WatchPartyRoom() {
 
         // Join room via socket
         socket.emit(SOCKET_EVENTS.ROOM_JOIN, { publicId: roomId });
+
+        // Auto-load pending local video file from party creator if available
+        const pendingLocal = getPendingLocalFile(roomId);
+        if (pendingLocal) {
+          setLocalFile(pendingLocal);
+          const objUrl = URL.createObjectURL(pendingLocal);
+          setLocalVideoUrl(objUrl);
+          setMediaType('local');
+          computeFileFingerprint(pendingLocal, 7200).then((fp) => {
+            setFingerprintStatus(`Verified: ${fp.name} (${formatFileSize(fp.sizeBytes)})`);
+            socket.emit(SOCKET_EVENTS.VIDEO_LOAD, {
+              mediaType: 'local',
+              mediaId: fp.partialHash,
+              title: fp.name,
+            });
+          }).catch(() => {
+            setFingerprintStatus(`Loaded: ${pendingLocal.name}`);
+          });
+        }
 
         socket.on(SOCKET_EVENTS.ROOM_SNAPSHOT, (snapshot: any) => {
           if (!active) return;
@@ -567,33 +587,83 @@ export default function WatchPartyRoom() {
 
             {/* 2. Local Video Mode */}
             {mediaType === 'local' && (
-              <div className="w-full h-full relative flex items-center justify-center">
+              <div className="w-full h-full relative flex items-center justify-center bg-black/95">
                 {localVideoUrl ? (
-                  <video
-                    ref={localVideoRef}
-                    src={localVideoUrl}
-                    className="w-full h-full object-contain"
-                    controls
-                    playsInline
-                  />
+                  <div className="relative w-full h-full group">
+                    <video
+                      ref={localVideoRef}
+                      src={localVideoUrl}
+                      className="w-full h-full object-contain"
+                      controls
+                      playsInline
+                    />
+                    {/* Top overlay metadata bar */}
+                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10 text-xs">
+                      <div className="flex items-center gap-2 text-white">
+                        <FileVideo className="w-4 h-4 text-violet-400" />
+                        <span className="font-semibold truncate max-w-xs">{localFile?.name || room?.mediaTitle || 'Local Video'}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-mono">
+                          Zero Upload Sync
+                        </span>
+                      </div>
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,.mkv"
+                          className="hidden"
+                          onChange={handleLocalFileSelect}
+                        />
+                        <span className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-medium transition-colors">
+                          Switch File
+                        </span>
+                      </label>
+                    </div>
+                  </div>
                 ) : (
-                  <div className="text-center p-6 space-y-3">
-                    <FileVideo className="w-12 h-12 text-[#7c5cff] mx-auto" />
-                    <h3 className="text-base font-semibold text-white">Select Local Video File</h3>
-                    <p className="text-xs text-[#a0a0b8] max-w-sm">
-                      Plays directly from your hard drive with zero server upload.
-                    </p>
+                  <div
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) {
+                        const syntheticEvent = { target: { files: [file] } } as any;
+                        handleLocalFileSelect(syntheticEvent);
+                      }
+                    }}
+                    className="text-center p-8 space-y-4 max-w-md mx-auto"
+                  >
+                    <div className="w-16 h-16 rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400 mx-auto shadow-lg shadow-violet-500/20">
+                      <FileVideo className="w-8 h-8" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-bold text-white">Select Your Local Video File</h3>
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        To watch together with {isHost ? 'friends' : 'the host'}, select your local copy of this video on your device.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-center gap-2 text-[10px] text-zinc-500">
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">MP4</span>
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">MKV</span>
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">WEBM</span>
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">MOV</span>
+                    </div>
+
                     <label className="inline-block cursor-pointer">
                       <input
                         type="file"
-                        accept="video/*"
+                        accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,.mkv"
                         className="hidden"
                         onChange={handleLocalFileSelect}
                       />
-                      <span className="inline-flex items-center px-4 py-2 rounded-xl bg-gradient-to-r from-[#7c5cff] to-[#3ea6ff] text-white text-xs font-semibold hover:opacity-90">
-                        Choose Video File
+                      <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 text-white text-xs font-bold hover:opacity-95 shadow-lg shadow-violet-500/25 transition-all">
+                        <FileVideo className="w-4 h-4" /> Choose Video File
                       </span>
                     </label>
+
+                    <p className="text-[11px] text-emerald-400/90 font-medium">
+                      🔒 100% Private: Video plays directly from your disk with zero server uploads.
+                    </p>
                   </div>
                 )}
               </div>

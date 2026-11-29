@@ -3,57 +3,58 @@
 @tailwind utilities;
 
 :root {
-  --background: #07060d;
-  --background-secondary: #0b0f24;
-  --surface-glass: rgba(255, 255, 255, 0.04);
-  --surface-glass-hover: rgba(255, 255, 255, 0.08);
-  --surface-border: rgba(255, 255, 255, 0.08);
-  --surface-border-hover: rgba(255, 255, 255, 0.16);
-  --accent-purple: #7c5cff;
-  --accent-blue: #3ea6ff;
-  --text-primary: #f0f0f5;
-  --text-secondary: #a0a0b8;
-  --text-muted: #6b6b80;
+  --background: #05060a;
+  --background-secondary: #080911;
+  --surface-glass: rgba(255, 255, 255, 0.025);
+  --surface-glass-hover: rgba(255, 255, 255, 0.05);
+  --surface-border: rgba(255, 255, 255, 0.07);
+  --surface-border-hover: rgba(255, 255, 255, 0.15);
+  --accent-purple: #8b5cf6;
+  --accent-blue: #38bdf8;
+  --text-primary: #f1f2f6;
+  --text-secondary: #9da1b2;
+  --text-muted: #646777;
 }
 
 body {
   background-color: var(--background);
   background-image: 
-    radial-gradient(circle at 15% 15%, rgba(124, 92, 255, 0.08) 0%, transparent 40%),
-    radial-gradient(circle at 85% 85%, rgba(62, 166, 255, 0.06) 0%, transparent 40%),
-    linear-gradient(180deg, #07060d 0%, #0b0f24 100%);
+    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.12) 0%, transparent 55%),
+    radial-gradient(circle at 10% 30%, rgba(56, 189, 248, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 90% 70%, rgba(236, 72, 153, 0.05) 0%, transparent 45%),
+    linear-gradient(180deg, #05060a 0%, #080912 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   min-height: 100vh;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   overflow-x: hidden;
 }
 
 /* Glassmorphism utility classes */
 .glass-panel {
   background: var(--surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--surface-border);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
 }
 
 .glass-panel-hover {
-  transition: all 0.2s ease;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .glass-panel-hover:hover {
   background: var(--surface-glass-hover);
   border-color: var(--surface-border-hover);
   transform: translateY(-2px);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
 }
 
 .glass-glow-purple {
-  box-shadow: 0 0 24px -4px rgba(124, 92, 255, 0.3);
+  box-shadow: 0 0 32px -4px rgba(139, 92, 246, 0.35);
 }
 
 .glass-glow-blue {
-  box-shadow: 0 0 24px -4px rgba(62, 166, 255, 0.3);
+  box-shadow: 0 0 32px -4px rgba(56, 189, 248, 0.35);
 }
 
 /* Custom Scrollbar */
