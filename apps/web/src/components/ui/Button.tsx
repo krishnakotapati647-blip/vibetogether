@@ -14,10 +14,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const baseStyles = 'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#07060d] disabled:opacity-50 disabled:cursor-not-allowed select-none';
 
     const variants = {
-      primary: 'bg-gradient-to-r from-[#7c5cff] to-[#3ea6ff] hover:opacity-90 text-white shadow-lg shadow-[#7c5cff]/25 focus:ring-[#7c5cff]',
-      secondary: 'bg-[#16172e] hover:bg-[#202242] text-[#f0f0f5] border border-white/10 focus:ring-white/20',
+      primary: 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:opacity-95 text-white shadow-lg shadow-indigo-500/25 focus:ring-indigo-500',
+      secondary: 'bg-[#121626] hover:bg-[#1a2035] text-[#f8fafc] border border-white/10 focus:ring-white/20',
       glass: 'bg-white/5 hover:bg-white/10 text-white backdrop-blur-md border border-white/10 hover:border-white/20 focus:ring-white/20',
-      ghost: 'bg-transparent hover:bg-white/5 text-[#a0a0b8] hover:text-white focus:ring-white/10',
+      ghost: 'bg-transparent hover:bg-white/5 text-[#94a3b8] hover:text-white focus:ring-white/10',
       danger: 'bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 focus:ring-red-500',
     };
 

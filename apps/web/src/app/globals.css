@@ -3,26 +3,27 @@
 @tailwind utilities;
 
 :root {
-  --background: #05060a;
-  --background-secondary: #080911;
-  --surface-glass: rgba(255, 255, 255, 0.025);
-  --surface-glass-hover: rgba(255, 255, 255, 0.05);
-  --surface-border: rgba(255, 255, 255, 0.07);
-  --surface-border-hover: rgba(255, 255, 255, 0.15);
-  --accent-purple: #8b5cf6;
-  --accent-blue: #38bdf8;
-  --text-primary: #f1f2f6;
-  --text-secondary: #9da1b2;
-  --text-muted: #646777;
+  --background: #07080d;
+  --background-secondary: #0d0f18;
+  --surface-glass: rgba(16, 20, 34, 0.65);
+  --surface-glass-hover: rgba(24, 30, 50, 0.8);
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --surface-border-hover: rgba(99, 102, 241, 0.35);
+  --accent-purple: #6366f1;
+  --accent-blue: #06b6d4;
+  --accent-gold: #f59e0b;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
 }
 
 body {
   background-color: var(--background);
   background-image: 
-    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.12) 0%, transparent 55%),
-    radial-gradient(circle at 10% 30%, rgba(56, 189, 248, 0.06) 0%, transparent 45%),
-    radial-gradient(circle at 90% 70%, rgba(236, 72, 153, 0.05) 0%, transparent 45%),
-    linear-gradient(180deg, #05060a 0%, #080912 100%);
+    radial-gradient(circle at 50% -10%, rgba(99, 102, 241, 0.15) 0%, transparent 55%),
+    radial-gradient(circle at 10% 25%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 90% 65%, rgba(139, 92, 246, 0.07) 0%, transparent 45%),
+    linear-gradient(180deg, #07080d 0%, #0b0d15 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   min-height: 100vh;

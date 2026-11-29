@@ -175,7 +175,7 @@ export function roomHandlers(
           name: publicId,
           hostId,
           locked: false,
-          controlMode: playback?.controlMode ?? ('HOST_ONLY' as const),
+          controlMode: playback?.controlMode ?? ('EVERYONE' as const),
           chatEnabled: true,
           maxParticipants: DEFAULT_MAX_PARTICIPANTS,
           mediaType: playback?.mediaType ?? null,

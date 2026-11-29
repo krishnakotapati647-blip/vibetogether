@@ -292,14 +292,6 @@ export function videoHandlers(
       const current = getPlayback(roomId);
       if (!current) return;
 
-      if (current.controlMode === 'HOST_ONLY' && current.hostId !== user.id) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'FORBIDDEN',
-          message: 'Only the room host can change playback rate',
-        });
-        return;
-      }
-
       const updated: PlaybackState = {
         ...current,
         version: current.version + 1,
