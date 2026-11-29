@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vt-staging-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vibetogether}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vibetogether_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-vibetogether}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vibetogether}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: vt-staging-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_staging_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    container_name: vt-staging-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      REQUIRE_DATABASE: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-vibetogether}:${POSTGRES_PASSWORD:-vibetogether_secure_pass}@postgres:5432/${POSTGRES_DB:-vibetogether}?schema=public
+      REDIS_URL: redis://redis:6379
+      AUTH_SECRET: ${AUTH_SECRET}
+      GUEST_TOKEN_SECRET: ${GUEST_TOKEN_SECRET}
+      APP_URL: ${APP_URL:-https://staging.vibetogether.app}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://staging.vibetogether.app,http://localhost:3000}
+      LIVEKIT_URL: ${LIVEKIT_URL}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      TURN_URL: ${TURN_URL}
+      TURN_USERNAME: ${TURN_USERNAME}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL}
+      TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN}
+    ports:
+      - "4000:4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${APP_URL:-https://staging.vibetogether.app}
+        NEXT_PUBLIC_APP_URL: ${APP_URL:-https://staging.vibetogether.app}
+        NEXT_PUBLIC_LIVEKIT_URL: ${LIVEKIT_URL}
+    container_name: vt-staging-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${APP_URL:-https://staging.vibetogether.app}
+      NEXT_PUBLIC_APP_URL: ${APP_URL:-https://staging.vibetogether.app}
+      NEXT_PUBLIC_LIVEKIT_URL: ${LIVEKIT_URL}
+    ports:
+      - "3000:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: vt-staging-caddy
+    restart: unless-stopped
+    depends_on:
+      - server
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:-staging.vibetogether.app}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_staging_data:/data
+      - caddy_staging_config:/config
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+  caddy_staging_data:
+  caddy_staging_config:

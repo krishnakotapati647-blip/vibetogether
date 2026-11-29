@@ -1,0 +1,39 @@
+# Caddy Staging Reverse Proxy Configuration
+# Provides automated TLS certificates, WebSocket streaming, and path routing
+
+{$STAGING_DOMAIN:localhost} {
+    # Logging
+    log {
+        output stdout
+        format console
+    }
+
+    # API routes -> Backend server
+    handle /api/* {
+        reverse_proxy server:4000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Socket.IO WebSocket routes -> Backend server
+    handle /socket.io/* {
+        reverse_proxy server:4000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up Upgrade {>Upgrade}
+            header_up Connection {>Connection}
+        }
+    }
+
+    # All other routes -> Next.js frontend
+    handle {
+        reverse_proxy web:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+}

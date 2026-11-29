@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────
+
+enum RoomVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum ControlMode {
+  HOST_ONLY
+  EVERYONE
+  REQUEST
+}
+
+enum RoomStatus {
+  ACTIVE
+  ENDED
+  EXPIRED
+}
+
+enum ParticipantRole {
+  HOST
+  COHOST
+  MEMBER
+  GUEST
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+}
+
+// ─── Auth.js Models ─────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String?   @unique
+  emailVerified DateTime?
+  username      String?   @unique
+  name          String?
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  rooms        Room[]            @relation("HostedRooms")
+  participants RoomParticipant[]
+  messages     ChatMessage[]
+  watchlist    Watchlist[]
+  lists        MovieList[]
+  history      WatchHistory[]
+  preferences  UserPreference?
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Room Models ────────────────────────────────────────────
+
+model Room {
+  id              String         @id @default(uuid())
+  publicId        String         @unique
+  name            String
+  hostId          String
+  visibility      RoomVisibility @default(PRIVATE)
+  passwordHash    String?
+  locked          Boolean        @default(false)
+  controlMode     ControlMode    @default(HOST_ONLY)
+  maxParticipants Int            @default(12)
+  chatEnabled     Boolean        @default(true)
+  waitForBuffering Boolean       @default(true)
+  status          RoomStatus     @default(ACTIVE)
+  mediaType       String?
+  mediaTitle      String?
+  expiresAt       DateTime
+  createdAt       DateTime       @default(now())
+  endedAt         DateTime?
+
+  host         User              @relation("HostedRooms", fields: [hostId], references: [id])
+  participants RoomParticipant[]
+  invitations  RoomInvitation[]
+  messages     ChatMessage[]
+  reactions    Reaction[]
+  playbackState PlaybackState?
+  recap        PartyRecap?
+
+  @@index([hostId])
+  @@index([status])
+  @@index([publicId])
+}
+
+model RoomParticipant {
+  id          String          @id @default(uuid())
+  roomId      String
+  userId      String?
+  guestId     String?
+  displayName String
+  avatar      String?
+  role        ParticipantRole
+  joinedAt    DateTime        @default(now())
+  leftAt      DateTime?
+  removed     Boolean         @default(false)
+
+  room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([roomId])
+  @@index([userId])
+}
+
+model RoomInvitation {
+  id        String   @id @default(uuid())
+  roomId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  maxUses   Int?
+  uses      Int      @default(0)
+  createdAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+// ─── Playback ───────────────────────────────────────────────
+
+model PlaybackState {
+  roomId     String @id
+  mediaType  String?
+  mediaRef   String?
+  positionMs Int    @default(0)
+  status     String @default("paused")
+  rate       Float  @default(1.0)
+  updatedAt  DateTime @updatedAt
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+// ─── Chat & Reactions ───────────────────────────────────────
+
+model ChatMessage {
+  id          String      @id @default(uuid())
+  roomId      String
+  userId      String?
+  guestId     String?
+  displayName String
+  body        String
+  type        MessageType @default(TEXT)
+  createdAt   DateTime    @default(now())
+
+  room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([roomId, createdAt])
+}
+
+model Reaction {
+  id         String   @id @default(uuid())
+  roomId     String
+  userId     String?
+  emoji      String
+  positionMs Int?
+  createdAt  DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+}
+
+// ─── Watch History & Lists ──────────────────────────────────
+
+model WatchHistory {
+  id         String   @id @default(uuid())
+  userId     String
+  tmdbId     Int
+  mediaType  String
+  title      String?
+  posterPath String?
+  watchedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Watchlist {
+  id         String   @id @default(uuid())
+  userId     String
+  tmdbId     Int
+  mediaType  String
+  title      String?
+  posterPath String?
+  addedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tmdbId, mediaType])
+}
+
+model MovieList {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  isPublic    Boolean  @default(false)
+  items       Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── User Preferences ──────────────────────────────────────
+
+model UserPreference {
+  userId           String  @id
+  networkMode      String  @default("auto")
+  movieModeMic     Boolean @default(true)
+  theme            String  @default("dark")
+  locale           String  @default("en")
+  notifications    Boolean @default(true)
+  autoplayTrailers Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Party Recap ────────────────────────────────────────────
+
+model PartyRecap {
+  roomId           String   @id
+  durationSec      Int
+  participantCount Int
+  messageCount     Int
+  reactionCount    Int
+  stats            Json
+  topMoments       Json
+  createdAt        DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
