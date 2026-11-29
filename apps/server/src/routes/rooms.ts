@@ -9,7 +9,7 @@ import { roomStore } from '../services/roomStore.js';
 
 const router = Router();
 const APP_URL = process.env.APP_URL || 'http://localhost:3000';
-const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'devkey';
+const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'APIpwtsk3iguaqm';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secret';
 
 // POST /api/rooms - Create Room
@@ -266,7 +266,7 @@ router.post('/:publicId/livekit-token', requireAuth, async (req, res, next) => {
     });
 
     const token = await at.toJwt();
-    const livekitUrl = process.env.LIVEKIT_URL || 'wss://dev.livekit.cloud';
+    const livekitUrl = process.env.LIVEKIT_URL || 'wss://vibetogether-staging-y5azbo4s.livekit.cloud';
 
     const iceServers = [
       { urls: 'stun:stun.l.google.com:19302' },

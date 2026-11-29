@@ -13,9 +13,9 @@ const config: Config = {
         sans: ["var(--font-sans)", "system-ui", "-apple-system", "sans-serif"],
       },
       colors: {
-        background: "#07080d",
-        backgroundSecondary: "#0d0f18",
-        surface: "#101422",
+        background: "#000000",
+        backgroundSecondary: "#050508",
+        surface: "#0a0a0f",
         accentPurple: "#6366f1",
         accentViolet: "#4f46e5",
         accentBlue: "#06b6d4",

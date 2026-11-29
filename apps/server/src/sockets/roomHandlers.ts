@@ -246,6 +246,37 @@ export function roomHandlers(
     }
   });
 
+  // ── WebRTC Signaling & AV State ──────────────────────────
+  socket.on('webrtc:signal', (data: { targetSocketId: string; signal: any }) => {
+    try {
+      if (data?.targetSocketId && data?.signal) {
+        io.to(data.targetSocketId).emit('webrtc:signal', {
+          senderSocketId: socket.id,
+          senderUserId: user.id,
+          signal: data.signal,
+        });
+      }
+    } catch (error) {
+      logger.error({ error, socketId: socket.id }, 'webrtc:signal failed');
+    }
+  });
+
+  socket.on('av:state_change', (data: { publicId: string; micEnabled: boolean; camEnabled: boolean }) => {
+    try {
+      const roomId = data?.publicId ?? getRoomForSocket(socket.id);
+      if (roomId) {
+        socket.to(roomId).emit('av:state_broadcast', {
+          socketId: socket.id,
+          userId: user.id,
+          micEnabled: !!data.micEnabled,
+          camEnabled: !!data.camEnabled,
+        });
+      }
+    } catch (error) {
+      logger.error({ error, socketId: socket.id }, 'av:state_change failed');
+    }
+  });
+
   // ── room:leave ────────────────────────────────────────────
   socket.on(SOCKET_EVENTS.ROOM_LEAVE, (data?: { publicId?: string }) => {
     try {

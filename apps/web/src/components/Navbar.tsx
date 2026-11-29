@@ -42,7 +42,7 @@ export function Navbar() {
     <header
       className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
         isScrolled
-          ? 'bg-[#05060a]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-2xl shadow-black/60 py-3'
+          ? 'bg-black/95 backdrop-blur-2xl border-b border-white/[0.08] shadow-2xl shadow-black py-3'
           : 'bg-transparent py-4'
       }`}
     >
@@ -125,7 +125,7 @@ export function Navbar() {
 
       {/* Mobile menu dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden glass-panel mx-4 mt-3 p-4 border border-white/10 bg-[#07060d]/95 backdrop-blur-2xl space-y-3">
+        <div className="md:hidden glass-panel mx-4 mt-3 p-4 border border-white/10 bg-black/95 backdrop-blur-2xl space-y-3">
           <div className="flex flex-col space-y-1">
             {navLinks.map((link) => {
               const Icon = link.icon;

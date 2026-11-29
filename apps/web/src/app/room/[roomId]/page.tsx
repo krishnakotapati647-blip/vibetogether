@@ -112,7 +112,7 @@ export default function WatchPartyRoom() {
   const [pollOptions, setPollOptions] = useState(['Yes, definitely!', 'No way', 'Maybe later']);
   const [showBreakModal, setShowBreakModal] = useState(false);
 
-  // ─── A/V Controls (LiveKit/Mic) ───────────────────────────
+  // ─── A/V Controls (LiveKit/Mic & WebRTC Mesh) ────────────
   const [micEnabled, setMicEnabled] = useState(false);
   const [camEnabled, setCamEnabled] = useState(false);
   const [isMovieModeMic, setIsMovieModeMic] = useState(false);
@@ -120,9 +120,12 @@ export default function WatchPartyRoom() {
   const [lkConnecting, setLkConnecting] = useState(false);
   const [remoteParticipants, setRemoteParticipants] = useState<RemoteParticipant[]>([]);
   const [activeSpeakers, setActiveSpeakers] = useState<string[]>([]);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [peerAvStates, setPeerAvStates] = useState<Record<string, { micEnabled: boolean; camEnabled: boolean }>>({});
   const lkRoomRef = useRef<LiveKitRoom | null>(null);
   const localVideoRefPreview = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
 
   // ─── Toast Alerts (Participant Offline/Online) ────────────
   const [toast, setToast] = useState<{ message: string; type: 'info' | 'warn' | 'success' } | null>(null);
@@ -228,7 +231,14 @@ export default function WatchPartyRoom() {
 
         socket.on(SOCKET_EVENTS.ROOM_SNAPSHOT, (snapshot: any) => {
           if (!active) return;
-          setParticipants(snapshot.participants || []);
+          const pList = snapshot.participants || [];
+          setParticipants(pList);
+          pList.forEach((p: any) => {
+            const sid = p.id || p.socketId;
+            if (sid && socket.id && socket.id < sid) {
+              getOrCreatePeerConnection(sid, true);
+            }
+          });
           if (snapshot.playback) {
             setPlaybackState(snapshot.playback);
             playbackStateRef.current = snapshot.playback;
@@ -248,6 +258,9 @@ export default function WatchPartyRoom() {
         socket.on(SOCKET_EVENTS.ROOM_PARTICIPANT_JOINED, (data: any) => {
           setParticipants((prev) => [...prev, data]);
           showToast(`👋 ${data.displayName || 'A friend'} joined the party!`, 'success');
+          if (socket.id && data.socketId && socket.id < data.socketId) {
+            getOrCreatePeerConnection(data.socketId, true);
+          }
         });
 
         socket.on(SOCKET_EVENTS.ROOM_PARTICIPANT_LEFT, (data: any) => {
@@ -257,6 +270,59 @@ export default function WatchPartyRoom() {
             showToast(`⚠️ ${name} went offline / left the room`, 'warn');
             return prev.filter((p) => p.socketId !== data.socketId);
           });
+          if (data.socketId && peerConnectionsRef.current.has(data.socketId)) {
+            peerConnectionsRef.current.get(data.socketId)?.close();
+            peerConnectionsRef.current.delete(data.socketId);
+          }
+        });
+
+        socket.on('webrtc:signal', async (data: { senderSocketId: string; signal: any }) => {
+          const { senderSocketId, signal } = data;
+          if (!senderSocketId || !signal) return;
+
+          const pc = getOrCreatePeerConnection(senderSocketId, false);
+
+          if (signal.type === 'offer') {
+            try {
+              await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+              if (localStreamRef.current) {
+                localStreamRef.current.getTracks().forEach((track) => {
+                  const senders = pc.getSenders();
+                  if (!senders.some((s) => s.track === track)) {
+                    pc.addTrack(track, localStreamRef.current!);
+                  }
+                });
+              }
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              socket.emit('webrtc:signal', {
+                targetSocketId: senderSocketId,
+                signal: { type: 'answer', sdp: pc.localDescription },
+              });
+            } catch (e) {
+              console.warn('WebRTC offer handle error:', e);
+            }
+          } else if (signal.type === 'answer') {
+            try {
+              await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            } catch (e) {
+              console.warn('WebRTC answer handle error:', e);
+            }
+          } else if (signal.type === 'candidate') {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            } catch (e) {
+              console.warn('WebRTC candidate handle error:', e);
+            }
+          }
+        });
+
+        socket.on('av:state_broadcast', (data: { socketId: string; userId: string; micEnabled: boolean; camEnabled: boolean }) => {
+          setPeerAvStates((prev) => ({
+            ...prev,
+            [data.socketId]: { micEnabled: data.micEnabled, camEnabled: data.camEnabled },
+            [data.userId]: { micEnabled: data.micEnabled, camEnabled: data.camEnabled },
+          }));
         });
 
         socket.on(SOCKET_EVENTS.VIDEO_SYNC, (state: PlaybackState) => {
@@ -334,8 +400,89 @@ export default function WatchPartyRoom() {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
       }
+      peerConnectionsRef.current.forEach((pc) => pc.close());
+      peerConnectionsRef.current.clear();
     };
   }, [roomId]);
+
+  // ─── Direct WebRTC Mesh Signaling (P2P + LiveKit Duo) ─────────
+  const ICE_CONFIG: RTCConfiguration = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+    ],
+  };
+
+  const getOrCreatePeerConnection = (targetSocketId: string, isInitiator: boolean): RTCPeerConnection => {
+    if (peerConnectionsRef.current.has(targetSocketId)) {
+      return peerConnectionsRef.current.get(targetSocketId)!;
+    }
+
+    const pc = new RTCPeerConnection(ICE_CONFIG);
+    peerConnectionsRef.current.set(targetSocketId, pc);
+
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => {
+        pc.addTrack(track, localStreamRef.current!);
+      });
+    }
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate && socketRef.current) {
+        socketRef.current.emit('webrtc:signal', {
+          targetSocketId,
+          signal: { type: 'candidate', candidate: event.candidate },
+        });
+      }
+    };
+
+    pc.ontrack = (event) => {
+      const stream = event.streams[0] || new MediaStream([event.track]);
+      setRemoteStreams((prev) => ({
+        ...prev,
+        [targetSocketId]: stream,
+      }));
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        peerConnectionsRef.current.delete(targetSocketId);
+      }
+    };
+
+    if (isInitiator) {
+      pc.onnegotiationneeded = async () => {
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socketRef.current?.emit('webrtc:signal', {
+            targetSocketId,
+            signal: { type: 'offer', sdp: pc.localDescription },
+          });
+        } catch (err) {
+          console.warn('Peer offer negotiation error:', err);
+        }
+      };
+
+      setTimeout(async () => {
+        try {
+          if (pc.signalingState === 'stable') {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socketRef.current?.emit('webrtc:signal', {
+              targetSocketId,
+              signal: { type: 'offer', sdp: pc.localDescription },
+            });
+          }
+        } catch (err) {
+          console.warn('Initial offer dispatch note:', err);
+        }
+      }, 100);
+    }
+
+    return pc;
+  };
 
   // ─── LiveKit Voice & Video Integration ───────────────────────
   async function connectLiveKit(authToken: string) {
@@ -369,6 +516,7 @@ export default function WatchPartyRoom() {
         setLkConnected(true);
         setLkConnecting(false);
         setRemoteParticipants(Array.from(room.remoteParticipants.values()));
+        room.startAudio().catch(() => {});
       });
 
       room.on(RoomEvent.Disconnected, () => {
@@ -391,6 +539,7 @@ export default function WatchPartyRoom() {
           const el = track.attach();
           el.id = `audio-el-${participant.identity}`;
           document.body.appendChild(el);
+          room.startAudio().catch(() => {});
         }
         setRemoteParticipants(Array.from(room.remoteParticipants.values()));
       });
@@ -408,58 +557,96 @@ export default function WatchPartyRoom() {
         setActiveSpeakers(speakers.map((s) => s.identity));
       });
 
-      await room.connect(lkData.url, lkData.token);
+      await room.connect(lkData.url, lkData.token).catch((err) => {
+        console.warn('LiveKit cloud connection notice (falling back to peer WebRTC):', err?.message || err);
+      });
     } catch (err: any) {
       console.warn('LiveKit connect note:', err?.message || err);
       setLkConnecting(false);
     }
   }
 
-  // Toggle Camera: Instant local preview in profile tile + LiveKit broadcast
+  // Toggle Camera: Instant local preview in profile tile + LiveKit + WebRTC Mesh broadcast
   const toggleCam = async () => {
     try {
       const nextState = !camEnabled;
+      setCamEnabled(nextState);
 
+      let stream = localStreamRef.current;
       if (nextState) {
-        // 1. Immediately request user camera
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-        });
-        localStreamRef.current = stream;
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+            audio: micEnabled,
+          });
+          localStreamRef.current = stream;
+        } else {
+          const videoStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+          });
+          const newTrack = videoStream.getVideoTracks()[0];
+          stream.addTrack(newTrack);
+        }
         if (localVideoRefPreview.current) {
           localVideoRefPreview.current.srcObject = stream;
         }
-        setCamEnabled(true);
-
-        // 2. Publish to LiveKit if connected
-        const room = lkRoomRef.current;
-        if (room && room.state === 'connected') {
-          await room.localParticipant.setCameraEnabled(true).catch((e) => {
-            console.warn('LiveKit camera publish note:', e);
-          });
-        }
       } else {
-        // Stop local camera stream
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((track) => track.stop());
-          localStreamRef.current = null;
+        if (stream) {
+          stream.getVideoTracks().forEach((track) => {
+            track.stop();
+            stream!.removeTrack(track);
+          });
         }
         if (localVideoRefPreview.current) {
           localVideoRefPreview.current.srcObject = null;
         }
-        setCamEnabled(false);
+      }
 
-        // Disable in LiveKit if connected
-        const room = lkRoomRef.current;
-        if (room && room.state === 'connected') {
-          await room.localParticipant.setCameraEnabled(false).catch(() => {});
+      // Broadcast AV state to all peers
+      socketRef.current?.emit('av:state_change', {
+        publicId: roomId,
+        micEnabled,
+        camEnabled: nextState,
+      });
+
+      // Update tracks on all active peer connections
+      peerConnectionsRef.current.forEach(async (pc, targetSid) => {
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => {
+            const senders = pc.getSenders();
+            const existing = senders.find((s) => s.track?.kind === track.kind);
+            if (existing) {
+              existing.replaceTrack(track);
+            } else {
+              pc.addTrack(track, localStreamRef.current!);
+            }
+          });
         }
+        if (nextState) {
+          try {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socketRef.current?.emit('webrtc:signal', {
+              targetSocketId: targetSid,
+              signal: { type: 'offer', sdp: pc.localDescription },
+            });
+          } catch (e) {
+            console.warn('Renegotiate offer note:', e);
+          }
+        }
+      });
+
+      // Also update LiveKit if connected (without throwing alert if not connected)
+      const room = lkRoomRef.current;
+      if (room && room.state === 'connected') {
+        await room.localParticipant.setCameraEnabled(nextState).catch(() => {});
       }
     } catch (err: any) {
       console.warn('Camera toggle error:', err);
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         alert('Camera permission denied. Please allow camera permissions in your browser settings.');
       }
+      setCamEnabled(false);
     }
   };
 
@@ -469,14 +656,72 @@ export default function WatchPartyRoom() {
       const nextState = !micEnabled;
       setMicEnabled(nextState);
 
+      let stream = localStreamRef.current;
+      if (nextState) {
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: camEnabled,
+          });
+          localStreamRef.current = stream;
+          if (camEnabled && localVideoRefPreview.current) {
+            localVideoRefPreview.current.srcObject = stream;
+          }
+        } else {
+          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const newTrack = audioStream.getAudioTracks()[0];
+          stream.addTrack(newTrack);
+        }
+      } else {
+        if (stream) {
+          stream.getAudioTracks().forEach((track) => {
+            track.stop();
+            stream!.removeTrack(track);
+          });
+        }
+      }
+
+      // Broadcast AV state to peers
+      socketRef.current?.emit('av:state_change', {
+        publicId: roomId,
+        micEnabled: nextState,
+        camEnabled,
+      });
+
+      // Update audio track on all peers
+      peerConnectionsRef.current.forEach(async (pc, targetSid) => {
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => {
+            const senders = pc.getSenders();
+            const existing = senders.find((s) => s.track?.kind === track.kind);
+            if (existing) {
+              existing.replaceTrack(track);
+            } else {
+              pc.addTrack(track, localStreamRef.current!);
+            }
+          });
+        }
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socketRef.current?.emit('webrtc:signal', {
+            targetSocketId: targetSid,
+            signal: { type: 'offer', sdp: pc.localDescription },
+          });
+        } catch {}
+      });
+
+      // Also update LiveKit if connected
       const room = lkRoomRef.current;
       if (room && room.state === 'connected') {
-        await room.localParticipant.setMicrophoneEnabled(nextState).catch((e) => {
-          console.warn('LiveKit mic note:', e);
-        });
+        await room.localParticipant.setMicrophoneEnabled(nextState).catch(() => {});
       }
     } catch (err: any) {
       console.warn('Mic toggle error:', err);
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        alert('Microphone permission denied. Please allow microphone access in browser settings.');
+      }
+      setMicEnabled(false);
     }
   };
 
@@ -1169,33 +1414,23 @@ export default function WatchPartyRoom() {
                 </div>
               </div>
 
-              {/* Remote Participants Tiles (Live WebRTC or Call Standby) */}
+              {/* Remote Participants Tiles (Live WebRTC Mesh + LiveKit) */}
               {participants
                 .filter((p) => p.userId !== user?.id && p.socketId !== socketRef.current?.id)
                 .map((p) => {
+                  const peerStream = remoteStreams[p.socketId] || remoteStreams[p.userId] || (p.id ? remoteStreams[p.id] : undefined);
+                  const avState = peerAvStates[p.socketId] || peerAvStates[p.userId] || (p.id ? peerAvStates[p.id] : undefined);
                   const lkPeer = remoteParticipants.find((rp) => rp.identity === p.userId || rp.identity === p.socketId);
-                  if (lkPeer) {
-                    return (
-                      <RemoteParticipantTile
-                        key={lkPeer.identity}
-                        participant={lkPeer}
-                        isSpeaking={activeSpeakers.includes(lkPeer.identity)}
-                      />
-                    );
-                  }
+
                   return (
-                    <div
-                      key={p.userId || p.socketId}
-                      className="relative w-28 h-20 sm:w-36 sm:h-24 rounded-xl overflow-hidden bg-white/5 border border-white/10 flex flex-col items-center justify-center shrink-0 p-2"
-                    >
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-xs font-bold uppercase shadow-inner">
-                        {(p.displayName || 'G').slice(0, 2)}
-                      </div>
-                      <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] text-white">
-                        <span className="truncate max-w-[65px] font-medium">{p.displayName || 'Guest'}</span>
-                        <span className="text-[9px] text-amber-300 font-mono">Standby</span>
-                      </div>
-                    </div>
+                    <RemoteParticipantTile
+                      key={p.socketId || p.userId || p.id}
+                      participant={p}
+                      stream={peerStream}
+                      avState={avState}
+                      lkPeer={lkPeer}
+                      isSpeaking={activeSpeakers.includes(p.userId || '') || activeSpeakers.includes(p.socketId || '')}
+                    />
                   );
                 })}
 
@@ -1443,66 +1678,116 @@ export default function WatchPartyRoom() {
   );
 }
 
-// ─── Remote Participant Video & Audio Tile ─────────────────────
+// ─── Remote Participant Video & Audio Tile (WebRTC + LiveKit) ───
 function RemoteParticipantTile({
   participant,
+  stream,
+  avState,
+  lkPeer,
   isSpeaking,
 }: {
-  participant: RemoteParticipant;
+  participant: any;
+  stream?: MediaStream;
+  avState?: { micEnabled: boolean; camEnabled: boolean };
+  lkPeer?: RemoteParticipant;
   isSpeaking: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [hasVideo, setHasVideo] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [hasLkVideo, setHasLkVideo] = useState(false);
+  const [isLkMuted, setIsLkMuted] = useState(true);
 
+  // LiveKit track subscriptions (if LiveKit peer exists)
   useEffect(() => {
-    const updateTracks = () => {
-      const videoPub = participant.getTrackPublication(Track.Source.Camera);
-      const audioPub = participant.getTrackPublication(Track.Source.Microphone);
+    if (!lkPeer) return;
 
-      const videoSubscribed = !!(videoPub && videoPub.isSubscribed && videoPub.videoTrack);
-      setHasVideo(videoSubscribed);
-      setIsMuted(!audioPub || audioPub.isMuted);
+    const updateLkTracks = () => {
+      const videoPub = lkPeer.getTrackPublication(Track.Source.Camera);
+      const audioPub = lkPeer.getTrackPublication(Track.Source.Microphone);
 
-      if (videoSubscribed && videoPub?.videoTrack && videoRef.current) {
+      const vidSub = !!(videoPub && videoPub.isSubscribed && videoPub.videoTrack);
+      setHasLkVideo(vidSub);
+      setIsLkMuted(!audioPub || audioPub.isMuted);
+
+      if (vidSub && videoPub?.videoTrack && videoRef.current) {
         videoPub.videoTrack.attach(videoRef.current);
       }
     };
 
-    updateTracks();
-
-    participant.on(RoomEvent.TrackSubscribed, updateTracks);
-    participant.on(RoomEvent.TrackUnsubscribed, updateTracks);
-    participant.on(RoomEvent.TrackMuted, updateTracks);
-    participant.on(RoomEvent.TrackUnmuted, updateTracks);
+    updateLkTracks();
+    lkPeer.on(RoomEvent.TrackSubscribed, updateLkTracks);
+    lkPeer.on(RoomEvent.TrackUnsubscribed, updateLkTracks);
+    lkPeer.on(RoomEvent.TrackMuted, updateLkTracks);
+    lkPeer.on(RoomEvent.TrackUnmuted, updateLkTracks);
 
     return () => {
-      participant.off(RoomEvent.TrackSubscribed, updateTracks);
-      participant.off(RoomEvent.TrackUnsubscribed, updateTracks);
-      participant.off(RoomEvent.TrackMuted, updateTracks);
-      participant.off(RoomEvent.TrackUnmuted, updateTracks);
+      lkPeer.off(RoomEvent.TrackSubscribed, updateLkTracks);
+      lkPeer.off(RoomEvent.TrackUnsubscribed, updateLkTracks);
+      lkPeer.off(RoomEvent.TrackMuted, updateLkTracks);
+      lkPeer.off(RoomEvent.TrackUnmuted, updateLkTracks);
     };
-  }, [participant]);
+  }, [lkPeer]);
+
+  // Direct WebRTC stream handling
+  const hasStreamVideo = !!(stream && stream.getVideoTracks().some((t) => t.enabled && t.readyState === 'live'));
+  const isVideoOn = (avState?.camEnabled ?? false) || hasStreamVideo || hasLkVideo;
+  const isMuted = avState !== undefined ? !avState.micEnabled : isLkMuted;
+
+  // Attach direct WebRTC video stream
+  useEffect(() => {
+    if (videoRef.current && stream && hasStreamVideo) {
+      if (videoRef.current.srcObject !== stream) {
+        videoRef.current.srcObject = stream;
+      }
+    }
+  }, [stream, hasStreamVideo]);
+
+  // Attach direct WebRTC audio stream & auto play
+  useEffect(() => {
+    if (audioRef.current && stream) {
+      const hasAudio = stream.getAudioTracks().some((t) => t.enabled);
+      if (hasAudio) {
+        if (audioRef.current.srcObject !== stream) {
+          audioRef.current.srcObject = stream;
+        }
+        audioRef.current.play().catch(() => {});
+      }
+    }
+  }, [stream]);
+
+  const displayName = participant.displayName || participant.name || 'Friend';
 
   return (
     <div
       className={`relative w-28 h-20 sm:w-36 sm:h-24 rounded-xl overflow-hidden bg-white/5 border transition-all flex items-center justify-center shrink-0 ${
-        isSpeaking ? 'border-emerald-400 shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-400' : 'border-white/10'
+        isSpeaking || (!isMuted && avState?.micEnabled)
+          ? 'border-emerald-400 shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-400'
+          : 'border-white/10'
       }`}
     >
-      {hasVideo ? (
-        <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
-      ) : (
+      {/* Remote Audio Element (Invisible, autoPlay) */}
+      <audio ref={audioRef} autoPlay playsInline />
+
+      {/* Remote Video Element */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        className={`w-full h-full object-cover ${isVideoOn ? 'block' : 'hidden'}`}
+      />
+
+      {/* Avatar Initials fallback when camera is off */}
+      {!isVideoOn && (
         <div className="flex flex-col items-center justify-center gap-1">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-500 flex items-center justify-center text-white text-xs font-bold uppercase shadow-inner">
-            {(participant.name || participant.identity || 'P').slice(0, 2)}
+          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-xs font-bold uppercase shadow-inner">
+            {displayName.slice(0, 2)}
           </div>
         </div>
       )}
 
-      {/* Participant Name & Status Badge */}
+      {/* Participant Name & Mic Badge */}
       <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] text-white">
-        <span className="truncate max-w-[65px] font-medium">{participant.name || participant.identity}</span>
+        <span className="truncate max-w-[65px] font-medium">{displayName}</span>
         {isMuted ? (
           <MicOff className="w-3 h-3 text-red-400 shrink-0" />
         ) : (

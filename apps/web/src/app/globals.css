@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --background: #07080d;
-  --background-secondary: #0d0f18;
-  --surface-glass: rgba(16, 20, 34, 0.65);
-  --surface-glass-hover: rgba(24, 30, 50, 0.8);
+  --background: #000000;
+  --background-secondary: #050508;
+  --surface-glass: rgba(10, 10, 15, 0.75);
+  --surface-glass-hover: rgba(18, 18, 25, 0.85);
   --surface-border: rgba(255, 255, 255, 0.08);
   --surface-border-hover: rgba(99, 102, 241, 0.35);
   --accent-purple: #6366f1;
@@ -18,12 +18,11 @@
 }
 
 body {
-  background-color: var(--background);
+  background-color: #000000;
   background-image: 
-    radial-gradient(circle at 50% -10%, rgba(99, 102, 241, 0.15) 0%, transparent 55%),
-    radial-gradient(circle at 10% 25%, rgba(6, 182, 212, 0.08) 0%, transparent 45%),
-    radial-gradient(circle at 90% 65%, rgba(139, 92, 246, 0.07) 0%, transparent 45%),
-    linear-gradient(180deg, #07080d 0%, #0b0d15 100%);
+    radial-gradient(circle at 50% -10%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
+    radial-gradient(circle at 15% 20%, rgba(6, 182, 212, 0.06) 0%, transparent 40%),
+    linear-gradient(180deg, #000000 0%, #030305 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   min-height: 100vh;
@@ -65,7 +64,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #07060d;
+  background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {

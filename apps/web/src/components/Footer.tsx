@@ -4,17 +4,17 @@ import { Film, Heart, Shield, HelpCircle, Info, Github } from 'lucide-react';
 
 export function Footer() {
   return (
-    <footer className="border-t border-white/10 bg-[#05040a] text-[#a0a0b8] pt-12 pb-8 mt-24">
+    <footer className="border-t border-white/[0.08] bg-black text-[#a0a0b8] pt-12 pb-8 mt-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
           {/* Brand Info */}
           <div className="space-y-4 md:col-span-1">
             <Link href="/" className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center">
                 <Film className="w-5 h-5 text-white" />
               </div>
               <span className="text-lg font-bold text-white tracking-tight">
-                VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-[#7c5cff] to-[#3ea6ff]">TOGETHER</span>
+                VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-indigo-300 to-cyan-400">TOGETHER</span>
               </span>
             </Link>
             <p className="text-xs text-[#6b6b80] leading-relaxed">
