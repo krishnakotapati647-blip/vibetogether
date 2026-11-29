@@ -197,6 +197,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@prisma/client':
+        specifier: ^6.19.3
+        version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
       '@socket.io/redis-adapter':
         specifier: ^8.3.0
         version: 8.3.0(socket.io-adapter@2.5.9(supports-color@8.1.1))(supports-color@8.1.1)
@@ -279,6 +282,9 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.7
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       puppeteer-core:
         specifier: ^25.19.0
         version: 25.19.0

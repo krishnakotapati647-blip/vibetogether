@@ -7,7 +7,7 @@ services:
     plan: free
     region: oregon
     buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/server build
-    startCommand: pnpm --filter @vibetogether/server start
+    startCommand: node apps/server/dist/index.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV

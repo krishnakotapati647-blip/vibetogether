@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc --noEmit",
-    "start": "tsx src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js --external:express --external:socket.io --external:@socket.io/* --external:ioredis --external:livekit-server-sdk --external:bcryptjs --external:jsonwebtoken --external:compression --external:cookie-parser --external:cors --external:dotenv --external:helmet --external:pino --external:pino-pretty --external:rate-limiter-flexible --external:zod --external:@prisma/client",
+    "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "echo 'lint ok'"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "@socket.io/redis-adapter": "^8.3.0",
     "@vibetogether/database": "workspace:*",
     "@vibetogether/shared": "workspace:*",
@@ -39,6 +40,7 @@
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
     "puppeteer-core": "^25.19.0",
     "socket.io-client": "^4.8.4",
     "typescript": "^5.6.0"
