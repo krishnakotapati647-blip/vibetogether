@@ -7,7 +7,7 @@ services:
     plan: free
     region: oregon
     buildCommand: pnpm install && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/server build
-    startCommand: node apps/server/dist/index.js
+    startCommand: pnpm --filter @vibetogether/server start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
