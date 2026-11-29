@@ -72,10 +72,10 @@ export default function DiscoverPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-white flex items-center gap-2">
-            <Compass className="w-8 h-8 text-[#7c5cff]" />
+            <Compass className="w-8 h-8 text-amber-400" />
             Movie Discovery
           </h1>
-          <p className="text-xs text-[#a0a0b8]">
+          <p className="text-xs text-zinc-400">
             Browse movies powered by TMDB metadata. Click any movie to see details or launch a watch party.
           </p>
         </div>
@@ -110,8 +110,8 @@ export default function DiscoverPage() {
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                   isSelected
-                    ? 'bg-gradient-to-r from-[#7c5cff] to-[#3ea6ff] text-white shadow-lg shadow-[#7c5cff]/20'
-                    : 'bg-white/5 text-[#a0a0b8] hover:text-white hover:bg-white/10'
+                    ? 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 text-black font-extrabold shadow-lg shadow-amber-500/20'
+                    : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -123,14 +123,14 @@ export default function DiscoverPage() {
       )}
 
       {searchResults && (
-        <div className="flex items-center justify-between text-xs text-[#a0a0b8]">
+        <div className="flex items-center justify-between text-xs text-zinc-400">
           <span>Search results for &quot;{searchQuery}&quot; ({searchResults.length} found)</span>
           <button
             onClick={() => {
               setSearchQuery('');
               setSearchResults(null);
             }}
-            className="text-[#7c5cff] hover:underline"
+            className="text-amber-400 hover:underline"
           >
             Clear Search
           </button>
@@ -148,8 +148,8 @@ export default function DiscoverPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
           {displayedList.map((movie) => (
             <Link key={movie.id} href={`/movie/${movie.id}`}>
-              <div className="group relative rounded-xl overflow-hidden glass-panel border-white/10 hover:border-[#7c5cff]/60 transition-all cursor-pointer h-full flex flex-col">
-                <div className="aspect-[2/3] bg-[#0b0f24] relative overflow-hidden">
+              <div className="group relative rounded-xl overflow-hidden glass-panel border-white/10 hover:border-amber-500/60 transition-all cursor-pointer h-full flex flex-col">
+                <div className="aspect-[2/3] bg-zinc-950 relative overflow-hidden">
                   {movie.poster_path ? (
                     <img
                       src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
@@ -157,7 +157,7 @@ export default function DiscoverPage() {
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-[#6b6b80]">
+                    <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
                       No Poster
                     </div>
                   )}
@@ -169,7 +169,7 @@ export default function DiscoverPage() {
                 </div>
 
                 <div className="p-3 flex-1 flex flex-col justify-between">
-                  <h3 className="text-xs font-semibold text-white truncate group-hover:text-[#7c5cff] transition-colors">
+                  <h3 className="text-xs font-semibold text-white truncate group-hover:text-amber-400 transition-colors">
                     {movie.title || movie.name}
                   </h3>
                   <div className="flex items-center justify-between text-[10px] text-[#6b6b80] mt-1">

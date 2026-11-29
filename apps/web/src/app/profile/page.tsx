@@ -54,9 +54,9 @@ export default function ProfilePage() {
         </Button>
       </div>
 
-      <GlassCard glow="purple" className="border-[#7c5cff]/30 p-8 space-y-6">
+      <GlassCard glow="gold" className="border-amber-500/30 p-8 space-y-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] flex items-center justify-center text-2xl font-bold text-white shadow-xl shadow-[#7c5cff]/20">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-2xl font-black text-black shadow-xl shadow-amber-500/20">
             {name?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div>

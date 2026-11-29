@@ -126,6 +126,7 @@ export default function WatchPartyRoom() {
   const localVideoRefPreview = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const iceCandidatesQueue = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
 
   // ─── Toast Alerts (Participant Offline/Online) ────────────
   const [toast, setToast] = useState<{ message: string; type: 'info' | 'warn' | 'success' } | null>(null);
@@ -285,14 +286,27 @@ export default function WatchPartyRoom() {
           if (signal.type === 'offer') {
             try {
               await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+
+              // Flush queued ICE candidates
+              const queued = iceCandidatesQueue.current.get(senderSocketId) || [];
+              for (const cand of queued) {
+                await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+              }
+              iceCandidatesQueue.current.delete(senderSocketId);
+
+              // Attach any active local tracks to transceivers
               if (localStreamRef.current) {
-                localStreamRef.current.getTracks().forEach((track) => {
-                  const senders = pc.getSenders();
-                  if (!senders.some((s) => s.track === track)) {
-                    pc.addTrack(track, localStreamRef.current!);
+                const audioTrack = localStreamRef.current.getAudioTracks()[0];
+                const videoTrack = localStreamRef.current.getVideoTracks()[0];
+                pc.getTransceivers().forEach((t) => {
+                  if (t.receiver.track?.kind === 'audio' && audioTrack) {
+                    t.sender.replaceTrack(audioTrack);
+                  } else if (t.receiver.track?.kind === 'video' && videoTrack) {
+                    t.sender.replaceTrack(videoTrack);
                   }
                 });
               }
+
               const answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
               socket.emit('webrtc:signal', {
@@ -305,12 +319,25 @@ export default function WatchPartyRoom() {
           } else if (signal.type === 'answer') {
             try {
               await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+
+              // Flush queued ICE candidates
+              const queued = iceCandidatesQueue.current.get(senderSocketId) || [];
+              for (const cand of queued) {
+                await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+              }
+              iceCandidatesQueue.current.delete(senderSocketId);
             } catch (e) {
               console.warn('WebRTC answer handle error:', e);
             }
           } else if (signal.type === 'candidate') {
             try {
-              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+              if (pc.remoteDescription && pc.remoteDescription.type) {
+                await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+              } else {
+                const q = iceCandidatesQueue.current.get(senderSocketId) || [];
+                q.push(signal.candidate);
+                iceCandidatesQueue.current.set(senderSocketId, q);
+              }
             } catch (e) {
               console.warn('WebRTC candidate handle error:', e);
             }
@@ -422,9 +449,20 @@ export default function WatchPartyRoom() {
     const pc = new RTCPeerConnection(ICE_CONFIG);
     peerConnectionsRef.current.set(targetSocketId, pc);
 
+    // Pre-create transceivers so SDP negotiation always supports two-way audio & video
+    pc.addTransceiver('audio', { direction: 'sendrecv' });
+    pc.addTransceiver('video', { direction: 'sendrecv' });
+
+    // Attach active tracks if any
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => {
-        pc.addTrack(track, localStreamRef.current!);
+      const audioTrack = localStreamRef.current.getAudioTracks()[0];
+      const videoTrack = localStreamRef.current.getVideoTracks()[0];
+      pc.getTransceivers().forEach((t) => {
+        if (t.receiver.track?.kind === 'audio' && audioTrack) {
+          t.sender.replaceTrack(audioTrack);
+        } else if (t.receiver.track?.kind === 'video' && videoTrack) {
+          t.sender.replaceTrack(videoTrack);
+        }
       });
     }
 
@@ -438,11 +476,16 @@ export default function WatchPartyRoom() {
     };
 
     pc.ontrack = (event) => {
-      const stream = event.streams[0] || new MediaStream([event.track]);
-      setRemoteStreams((prev) => ({
-        ...prev,
-        [targetSocketId]: stream,
-      }));
+      setRemoteStreams((prev) => {
+        const existingStream = prev[targetSocketId] || new MediaStream();
+        if (!existingStream.getTracks().some((t) => t.id === event.track.id)) {
+          existingStream.addTrack(event.track);
+        }
+        return {
+          ...prev,
+          [targetSocketId]: new MediaStream(existingStream.getTracks()),
+        };
+      });
     };
 
     pc.onconnectionstatechange = () => {
@@ -566,35 +609,36 @@ export default function WatchPartyRoom() {
     }
   }
 
-  // Toggle Camera: Instant local preview in profile tile + LiveKit + WebRTC Mesh broadcast
+  // Toggle Camera: Instant local preview in profile tile + WebRTC transceivers
   const toggleCam = async () => {
     try {
       const nextState = !camEnabled;
       setCamEnabled(nextState);
 
-      let stream = localStreamRef.current;
+      let videoTrack: MediaStreamTrack | null = null;
       if (nextState) {
-        if (!stream) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-            audio: micEnabled,
-          });
-          localStreamRef.current = stream;
-        } else {
-          const videoStream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-          });
-          const newTrack = videoStream.getVideoTracks()[0];
-          stream.addTrack(newTrack);
+        const videoStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+        });
+        videoTrack = videoStream.getVideoTracks()[0];
+
+        if (!localStreamRef.current) {
+          localStreamRef.current = new MediaStream();
         }
+        localStreamRef.current.getVideoTracks().forEach((track) => {
+          track.stop();
+          localStreamRef.current!.removeTrack(track);
+        });
+        localStreamRef.current.addTrack(videoTrack);
+
         if (localVideoRefPreview.current) {
-          localVideoRefPreview.current.srcObject = stream;
+          localVideoRefPreview.current.srcObject = localStreamRef.current;
         }
       } else {
-        if (stream) {
-          stream.getVideoTracks().forEach((track) => {
+        if (localStreamRef.current) {
+          localStreamRef.current.getVideoTracks().forEach((track) => {
             track.stop();
-            stream!.removeTrack(track);
+            localStreamRef.current!.removeTrack(track);
           });
         }
         if (localVideoRefPreview.current) {
@@ -609,30 +653,13 @@ export default function WatchPartyRoom() {
         camEnabled: nextState,
       });
 
-      // Update tracks on all active peer connections
-      peerConnectionsRef.current.forEach(async (pc, targetSid) => {
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((track) => {
-            const senders = pc.getSenders();
-            const existing = senders.find((s) => s.track?.kind === track.kind);
-            if (existing) {
-              existing.replaceTrack(track);
-            } else {
-              pc.addTrack(track, localStreamRef.current!);
-            }
-          });
-        }
-        if (nextState) {
-          try {
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            socketRef.current?.emit('webrtc:signal', {
-              targetSocketId: targetSid,
-              signal: { type: 'offer', sdp: pc.localDescription },
-            });
-          } catch (e) {
-            console.warn('Renegotiate offer note:', e);
-          }
+      // Update video transceiver on all peer connections
+      peerConnectionsRef.current.forEach((pc) => {
+        const videoTransceiver = pc.getTransceivers().find(
+          (t) => t.receiver.track?.kind === 'video' || t.sender.track?.kind === 'video'
+        );
+        if (videoTransceiver) {
+          videoTransceiver.sender.replaceTrack(videoTrack);
         }
       });
 
@@ -656,27 +683,24 @@ export default function WatchPartyRoom() {
       const nextState = !micEnabled;
       setMicEnabled(nextState);
 
-      let stream = localStreamRef.current;
+      let audioTrack: MediaStreamTrack | null = null;
       if (nextState) {
-        if (!stream) {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: camEnabled,
-          });
-          localStreamRef.current = stream;
-          if (camEnabled && localVideoRefPreview.current) {
-            localVideoRefPreview.current.srcObject = stream;
-          }
-        } else {
-          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const newTrack = audioStream.getAudioTracks()[0];
-          stream.addTrack(newTrack);
+        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioTrack = audioStream.getAudioTracks()[0];
+
+        if (!localStreamRef.current) {
+          localStreamRef.current = new MediaStream();
         }
+        localStreamRef.current.getAudioTracks().forEach((track) => {
+          track.stop();
+          localStreamRef.current!.removeTrack(track);
+        });
+        localStreamRef.current.addTrack(audioTrack);
       } else {
-        if (stream) {
-          stream.getAudioTracks().forEach((track) => {
+        if (localStreamRef.current) {
+          localStreamRef.current.getAudioTracks().forEach((track) => {
             track.stop();
-            stream!.removeTrack(track);
+            localStreamRef.current!.removeTrack(track);
           });
         }
       }
@@ -688,27 +712,14 @@ export default function WatchPartyRoom() {
         camEnabled,
       });
 
-      // Update audio track on all peers
-      peerConnectionsRef.current.forEach(async (pc, targetSid) => {
-        if (localStreamRef.current) {
-          localStreamRef.current.getTracks().forEach((track) => {
-            const senders = pc.getSenders();
-            const existing = senders.find((s) => s.track?.kind === track.kind);
-            if (existing) {
-              existing.replaceTrack(track);
-            } else {
-              pc.addTrack(track, localStreamRef.current!);
-            }
-          });
+      // Update audio transceiver on all peers
+      peerConnectionsRef.current.forEach((pc) => {
+        const audioTransceiver = pc.getTransceivers().find(
+          (t) => t.receiver.track?.kind === 'audio' || t.sender.track?.kind === 'audio'
+        );
+        if (audioTransceiver) {
+          audioTransceiver.sender.replaceTrack(audioTrack);
         }
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socketRef.current?.emit('webrtc:signal', {
-            targetSocketId: targetSid,
-            signal: { type: 'offer', sdp: pc.localDescription },
-          });
-        } catch {}
       });
 
       // Also update LiveKit if connected
@@ -849,28 +860,25 @@ export default function WatchPartyRoom() {
   }
 
   function applyVideoSync(state: PlaybackState) {
+    isInternalSyncRef.current = true;
     if (state.mediaType === 'youtube' && ytPlayerRef.current) {
       const currentPosSec = ytPlayerRef.current.getCurrentTime?.() || 0;
-      const targetPosSec = state.anchorPositionMs / 1000;
+      const targetPosSec = (state.anchorPositionMs || 0) / 1000;
 
-      if (Math.abs(currentPosSec - targetPosSec) > 1.5) {
+      if (Math.abs(currentPosSec - targetPosSec) > 1.2) {
         ytPlayerRef.current.seekTo?.(targetPosSec, true);
       }
 
-      isInternalSyncRef.current = true;
       if (state.status === 'playing') {
         ytPlayerRef.current.playVideo?.();
       } else {
         ytPlayerRef.current.pauseVideo?.();
       }
-      setTimeout(() => {
-        isInternalSyncRef.current = false;
-      }, 400);
     } else if (state.mediaType === 'local' && localVideoRef.current) {
       const video = localVideoRef.current;
-      const targetPosSec = state.anchorPositionMs / 1000;
+      const targetPosSec = (state.anchorPositionMs || 0) / 1000;
 
-      if (Math.abs(video.currentTime - targetPosSec) > 1.5) {
+      if (Math.abs(video.currentTime - targetPosSec) > 1.2) {
         video.currentTime = targetPosSec;
       }
 
@@ -880,26 +888,38 @@ export default function WatchPartyRoom() {
         video.pause();
       }
     } else if (state.mediaType === 'partyclock') {
-      setPartyClockSeconds(Math.floor(state.anchorPositionMs / 1000));
+      setPartyClockSeconds(Math.floor((state.anchorPositionMs || 0) / 1000));
     }
+
+    setTimeout(() => {
+      isInternalSyncRef.current = false;
+    }, 600);
   }
 
   // Handle Play/Pause clicks
   const togglePlayPause = () => {
     if (!socketRef.current) return;
     const currentState = playbackStateRef.current;
-    const isPlaying = currentState.status === 'playing';
+    let isCurrentlyPlaying = currentState.status === 'playing';
+
+    if (mediaType === 'youtube' && ytPlayerRef.current?.getPlayerState) {
+      const ytState = ytPlayerRef.current.getPlayerState();
+      if (ytState === 1) isCurrentlyPlaying = true;
+      if (ytState === 2) isCurrentlyPlaying = false;
+    } else if (mediaType === 'local' && localVideoRef.current) {
+      isCurrentlyPlaying = !localVideoRef.current.paused;
+    }
 
     let currentPosMs = 0;
-    if (mediaType === 'youtube' && ytPlayerRef.current) {
-      currentPosMs = Math.round((ytPlayerRef.current.getCurrentTime?.() || 0) * 1000);
+    if (mediaType === 'youtube' && ytPlayerRef.current?.getCurrentTime) {
+      currentPosMs = Math.round((ytPlayerRef.current.getCurrentTime() || 0) * 1000);
     } else if (mediaType === 'local' && localVideoRef.current) {
       currentPosMs = Math.round((localVideoRef.current.currentTime || 0) * 1000);
     } else if (mediaType === 'partyclock') {
       currentPosMs = partyClockSeconds * 1000;
     }
 
-    if (isPlaying) {
+    if (isCurrentlyPlaying) {
       socketRef.current.emit(SOCKET_EVENTS.VIDEO_PAUSE, {
         baseVersion: currentState.version,
         positionMs: currentPosMs,
@@ -1006,10 +1026,10 @@ export default function WatchPartyRoom() {
   if (isLoading) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center space-y-4">
-        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] animate-spin flex items-center justify-center">
-          <Film className="w-6 h-6 text-white" />
+        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 animate-spin flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <Film className="w-6 h-6 text-black" />
         </div>
-        <p className="text-sm text-[#a0a0b8]">Entering Watch Party Room...</p>
+        <p className="text-sm text-zinc-400">Entering Watch Party Room...</p>
       </div>
     );
   }
@@ -1019,7 +1039,7 @@ export default function WatchPartyRoom() {
       <div className="min-h-[80vh] flex flex-col items-center justify-center space-y-4 px-4 text-center">
         <AlertCircle className="w-12 h-12 text-red-400" />
         <h2 className="text-xl font-bold text-white">Unable to Enter Party</h2>
-        <p className="text-xs text-[#a0a0b8] max-w-sm">{error}</p>
+        <p className="text-xs text-zinc-400 max-w-sm">{error}</p>
         <Button variant="secondary" onClick={() => router.push('/join')}>
           Try Another Room Code
         </Button>
@@ -1037,7 +1057,7 @@ export default function WatchPartyRoom() {
               ? 'bg-amber-500/20 border-amber-500/40 text-amber-200 shadow-amber-500/20'
               : toast.type === 'success'
               ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200 shadow-emerald-500/20'
-              : 'bg-indigo-500/20 border-indigo-500/40 text-indigo-200 shadow-indigo-500/20'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-300 shadow-amber-500/10'
           }`}
         >
           <span>{toast.message}</span>
@@ -1047,18 +1067,18 @@ export default function WatchPartyRoom() {
       {/* ─── Top Bar ────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-4 glass-panel px-4 py-3 border-white/10">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#7c5cff]/20 border border-[#7c5cff]/30 flex items-center justify-center text-[#7c5cff]">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
             <Film className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold text-white tracking-tight">{room?.name || 'Watch Party'}</h1>
-              <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-[#a0a0b8] uppercase font-mono tracking-wider">
+              <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-zinc-400 uppercase font-mono tracking-wider">
                 {roomId}
               </span>
             </div>
-            <p className="text-[11px] text-[#6b6b80]">
-              Mode: <span className="text-[#3ea6ff] capitalize font-medium">{mediaType}</span> •{' '}
+            <p className="text-[11px] text-zinc-400">
+              Mode: <span className="text-amber-400 capitalize font-medium">{mediaType}</span> •{' '}
               {isHost ? 'You are the Host' : 'Viewer'}
             </p>
           </div>
@@ -1071,11 +1091,11 @@ export default function WatchPartyRoom() {
             Break Timer
           </Button>
           <Button variant="glass" size="sm" onClick={() => setShowPollModal(true)}>
-            <Sparkles className="w-4 h-4 mr-1.5 text-[#7c5cff]" />
+            <Sparkles className="w-4 h-4 mr-1.5 text-amber-400" />
             Poll
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setShowShareModal(true)}>
-            <Share2 className="w-4 h-4 mr-1.5 text-[#3ea6ff]" />
+            <Share2 className="w-4 h-4 mr-1.5 text-amber-400" />
             Invite
           </Button>
           <Button
@@ -1111,7 +1131,7 @@ export default function WatchPartyRoom() {
             {/* Countdown Overlay */}
             {countdown !== null && (
               <div className="absolute inset-0 z-40 bg-black/80 flex items-center justify-center">
-                <span className="text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#7c5cff] to-[#3ea6ff] animate-pulse">
+                <span className="text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 animate-pulse">
                   {countdown}
                 </span>
               </div>
@@ -1158,11 +1178,11 @@ export default function WatchPartyRoom() {
                       onSeeked={() => handleLocalMediaAction('seek')}
                     />
                     {/* Top overlay metadata bar */}
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10 text-xs">
+                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity bg-black/80 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10 text-xs">
                       <div className="flex items-center gap-2 text-white">
-                        <FileVideo className="w-4 h-4 text-violet-400" />
+                        <FileVideo className="w-4 h-4 text-amber-400" />
                         <span className="font-semibold truncate max-w-xs">{localFile?.name || room?.mediaTitle || 'Local Video'}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-mono">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 font-mono">
                           Zero Upload Sync
                         </span>
                       </div>
@@ -1192,7 +1212,7 @@ export default function WatchPartyRoom() {
                     }}
                     className="text-center p-8 space-y-4 max-w-md mx-auto"
                   >
-                    <div className="w-16 h-16 rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400 mx-auto shadow-lg shadow-violet-500/20">
+                    <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto shadow-lg shadow-amber-500/20">
                       <FileVideo className="w-8 h-8" />
                     </div>
                     <div className="space-y-1.5">
@@ -1216,12 +1236,12 @@ export default function WatchPartyRoom() {
                         className="hidden"
                         onChange={handleLocalFileSelect}
                       />
-                      <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 text-white text-xs font-bold hover:opacity-95 shadow-lg shadow-violet-500/25 transition-all">
+                      <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 text-black text-xs font-extrabold hover:opacity-95 shadow-lg shadow-amber-500/25 border border-amber-300/40 transition-all">
                         <FileVideo className="w-4 h-4" /> Choose Video File
                       </span>
                     </label>
 
-                    <p className="text-[11px] text-emerald-400/90 font-medium">
+                    <p className="text-[11px] text-amber-400/90 font-medium">
                       🔒 100% Private: Video plays directly from your disk with zero server uploads.
                     </p>
                   </div>
@@ -1232,14 +1252,14 @@ export default function WatchPartyRoom() {
             {/* 3. Party Clock Mode (Any OTT) */}
             {mediaType === 'partyclock' && (
               <div className="text-center p-8 space-y-4">
-                <Clock className="w-16 h-16 text-[#3ea6ff] mx-auto" />
+                <Clock className="w-16 h-16 text-amber-400 mx-auto" />
                 <h3 className="text-xl font-bold text-white">Party Clock Active (Any OTT)</h3>
                 <div className="text-5xl font-mono font-bold text-white tracking-widest bg-white/5 py-4 px-6 rounded-2xl inline-block border border-white/10">
                   {Math.floor(partyClockSeconds / 3600)}:
                   {Math.floor((partyClockSeconds % 3600) / 60).toString().padStart(2, '0')}:
                   {(partyClockSeconds % 60).toString().padStart(2, '0')}
                 </div>
-                <p className="text-xs text-[#a0a0b8] max-w-md mx-auto">
+                <p className="text-xs text-zinc-400 max-w-md mx-auto">
                   Align your Netflix, Prime Video, or TV to this exact party clock time. Hit Sync Play when everyone is ready.
                 </p>
                 <div className="flex justify-center gap-3">
@@ -1255,7 +1275,7 @@ export default function WatchPartyRoom() {
               <div className="text-center p-6 space-y-3">
                 <Monitor className="w-12 h-12 text-emerald-400 mx-auto" />
                 <h3 className="text-base font-semibold text-white">Screen Share Session</h3>
-                <p className="text-xs text-[#a0a0b8] max-w-sm">
+                <p className="text-xs text-zinc-400 max-w-sm">
                   WebRTC tab & window stream with system audio. Note: Commercial streaming apps with DRM will show black.
                 </p>
                 <Button variant="primary" size="sm">
@@ -1272,7 +1292,7 @@ export default function WatchPartyRoom() {
                 {playbackState.status === 'playing' ? (
                   <Pause className="w-4 h-4 mr-1.5" />
                 ) : (
-                  <Play className="w-4 h-4 mr-1.5 fill-white" />
+                  <Play className="w-4 h-4 mr-1.5 fill-black text-black" />
                 )}
                 {playbackState.status === 'playing' ? 'Pause' : 'Play'}
               </Button>
@@ -1281,24 +1301,30 @@ export default function WatchPartyRoom() {
               <div className="hidden sm:flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
                 <button
                   onClick={() => setMediaType('youtube')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    mediaType === 'youtube' ? 'bg-[#7c5cff] text-white' : 'text-[#a0a0b8] hover:text-white'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    mediaType === 'youtube'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-md shadow-amber-500/20'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   YouTube
                 </button>
                 <button
                   onClick={() => setMediaType('local')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    mediaType === 'local' ? 'bg-[#7c5cff] text-white' : 'text-[#a0a0b8] hover:text-white'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    mediaType === 'local'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-md shadow-amber-500/20'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   Local
                 </button>
                 <button
                   onClick={() => setMediaType('partyclock')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                    mediaType === 'partyclock' ? 'bg-[#7c5cff] text-white' : 'text-[#a0a0b8] hover:text-white'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                    mediaType === 'partyclock'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-md shadow-amber-500/20'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   Party Clock
@@ -1314,7 +1340,7 @@ export default function WatchPartyRoom() {
                   placeholder="Paste YouTube Link..."
                   value={youtubeUrlInput}
                   onChange={(e) => setYoutubeUrlInput(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#7c5cff]"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
                 />
                 <Button variant="secondary" size="sm" type="submit">
                   Load
@@ -1373,7 +1399,7 @@ export default function WatchPartyRoom() {
                   variant={camEnabled ? 'primary' : 'glass'}
                   size="sm"
                   onClick={toggleCam}
-                  className={camEnabled ? 'bg-violet-600 hover:bg-violet-500 text-white border-violet-400/40 shadow-lg shadow-violet-500/20' : ''}
+                  className={camEnabled ? 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold border-amber-300/40 shadow-lg shadow-amber-500/25' : ''}
                 >
                   {camEnabled ? <Video className="w-4 h-4 mr-1.5" /> : <VideoOff className="w-4 h-4 mr-1.5 text-zinc-400" />}
                   {camEnabled ? 'Cam On' : 'Cam Off'}
@@ -1398,7 +1424,7 @@ export default function WatchPartyRoom() {
                 />
                 {!camEnabled && (
                   <div className="flex flex-col items-center justify-center gap-1">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-xs font-bold uppercase shadow-inner">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-black text-xs font-black uppercase shadow-inner">
                       {(user?.name || 'You').slice(0, 2)}
                     </div>
                   </div>
@@ -1447,10 +1473,10 @@ export default function WatchPartyRoom() {
         <div className="space-y-4 flex flex-col h-[650px] lg:h-auto">
           {/* Active Poll Card */}
           {activePoll && (
-            <GlassCard glow="purple" className="p-4 border-[#7c5cff]/30 space-y-2">
+            <GlassCard glow="gold" className="p-4 border-amber-500/30 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-[#7c5cff] uppercase tracking-wider">Live Poll</span>
-                <span className="text-[10px] text-[#a0a0b8]">{activePoll.totalVotes || 0} votes</span>
+                <span className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider">Live Poll</span>
+                <span className="text-[10px] text-zinc-400">{activePoll.totalVotes || 0} votes</span>
               </div>
               <h4 className="text-xs font-bold text-white">{activePoll.question}</h4>
               <div className="space-y-1.5 pt-1">
@@ -1467,15 +1493,15 @@ export default function WatchPartyRoom() {
                           optionIndex: idx,
                         })
                       }
-                      className="w-full text-left relative overflow-hidden rounded-lg bg-white/5 p-2 text-xs text-white border border-white/5 hover:border-[#7c5cff]/50 transition-colors"
+                      className="w-full text-left relative overflow-hidden rounded-lg bg-white/5 p-2 text-xs text-white border border-white/5 hover:border-amber-400/50 transition-colors"
                     >
                       <div
                         style={{ width: `${pct}%` }}
-                        className="absolute inset-0 bg-[#7c5cff]/20 -z-10 transition-all duration-300"
+                        className="absolute inset-0 bg-amber-500/20 -z-10 transition-all duration-300"
                       />
                       <div className="flex justify-between">
                         <span>{opt}</span>
-                        <span className="text-[10px] text-[#a0a0b8]">{pct}%</span>
+                        <span className="text-[10px] text-zinc-400">{pct}%</span>
                       </div>
                     </button>
                   );
@@ -1488,16 +1514,16 @@ export default function WatchPartyRoom() {
           <GlassCard className="flex-1 flex flex-col p-4 border-white/10 overflow-hidden min-h-[380px]">
             <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-3">
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <MessageSquare className="w-3.5 h-3.5 text-[#3ea6ff]" />
+                <MessageSquare className="w-3.5 h-3.5 text-amber-400" />
                 Party Chat
               </span>
-              <span className="text-[10px] text-[#6b6b80]">Use ||spoiler|| to blur</span>
+              <span className="text-[10px] text-zinc-500">Use ||spoiler|| to blur</span>
             </div>
 
             {/* Message Stream */}
             <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
               {messages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-[11px] text-[#6b6b80] text-center">
+                <div className="h-full flex items-center justify-center text-[11px] text-zinc-500 text-center">
                   Say hi to everyone in the party! 👋
                 </div>
               ) : (
@@ -1506,12 +1532,12 @@ export default function WatchPartyRoom() {
                   return (
                     <div key={idx} className="text-xs bg-white/5 p-2 rounded-xl border border-white/5 space-y-0.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[#7c5cff] text-[11px]">{m.displayName}</span>
-                        <span className="text-[9px] text-[#6b6b80]">
+                        <span className="font-semibold text-amber-400 text-[11px]">{m.displayName}</span>
+                        <span className="text-[9px] text-zinc-500">
                           {new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <p className="text-[#f0f0f5] break-words">
+                      <p className="text-zinc-200 break-words">
                         {isSpoiler ? (
                           <span className="blur-sm hover:blur-none transition-all cursor-pointer bg-white/10 px-1 rounded select-none">
                             {m.body.replace(/\|\|/g, '')}
@@ -1534,7 +1560,7 @@ export default function WatchPartyRoom() {
                 placeholder="Type a message..."
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#7c5cff]"
+                className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
               />
               <Button variant="primary" size="sm" type="submit">
                 <Send className="w-3.5 h-3.5" />
@@ -1546,7 +1572,7 @@ export default function WatchPartyRoom() {
           <GlassCard className="p-3 border-white/10">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-white flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#7c5cff]" />
+                <Users className="w-3.5 h-3.5 text-amber-400" />
                 Friends in Room ({participants.length})
               </span>
             </div>
@@ -1666,7 +1692,7 @@ export default function WatchPartyRoom() {
                   });
                   setShowBreakModal(false);
                 }}
-                className="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-[#7c5cff] hover:bg-[#7c5cff]/10 text-xs text-white font-medium transition-colors text-center"
+                className="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-amber-500 hover:bg-amber-500/10 text-xs text-white font-medium transition-colors text-center"
               >
                 {b.label}
               </button>
@@ -1729,29 +1755,27 @@ function RemoteParticipantTile({
   }, [lkPeer]);
 
   // Direct WebRTC stream handling
-  const hasStreamVideo = !!(stream && stream.getVideoTracks().some((t) => t.enabled && t.readyState === 'live'));
+  const hasStreamVideo = !!(stream && stream.getVideoTracks().some((t) => t.readyState === 'live'));
   const isVideoOn = (avState?.camEnabled ?? false) || hasStreamVideo || hasLkVideo;
   const isMuted = avState !== undefined ? !avState.micEnabled : isLkMuted;
 
   // Attach direct WebRTC video stream
   useEffect(() => {
-    if (videoRef.current && stream && hasStreamVideo) {
+    if (videoRef.current && stream) {
       if (videoRef.current.srcObject !== stream) {
         videoRef.current.srcObject = stream;
       }
+      videoRef.current.play().catch(() => {});
     }
-  }, [stream, hasStreamVideo]);
+  }, [stream, isVideoOn]);
 
   // Attach direct WebRTC audio stream & auto play
   useEffect(() => {
     if (audioRef.current && stream) {
-      const hasAudio = stream.getAudioTracks().some((t) => t.enabled);
-      if (hasAudio) {
-        if (audioRef.current.srcObject !== stream) {
-          audioRef.current.srcObject = stream;
-        }
-        audioRef.current.play().catch(() => {});
+      if (audioRef.current.srcObject !== stream) {
+        audioRef.current.srcObject = stream;
       }
+      audioRef.current.play().catch(() => {});
     }
   }, [stream]);
 
@@ -1759,14 +1783,14 @@ function RemoteParticipantTile({
 
   return (
     <div
-      className={`relative w-28 h-20 sm:w-36 sm:h-24 rounded-xl overflow-hidden bg-white/5 border transition-all flex items-center justify-center shrink-0 ${
+      className={`relative w-28 h-20 sm:w-36 sm:h-24 rounded-xl overflow-hidden bg-black/80 border transition-all flex items-center justify-center shrink-0 ${
         isSpeaking || (!isMuted && avState?.micEnabled)
-          ? 'border-emerald-400 shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-400'
+          ? 'border-amber-400 shadow-lg shadow-amber-500/20 ring-1 ring-amber-400'
           : 'border-white/10'
       }`}
     >
-      {/* Remote Audio Element (Invisible, autoPlay) */}
-      <audio ref={audioRef} autoPlay playsInline />
+      {/* Remote Audio Element (autoPlay) */}
+      <audio ref={audioRef} autoPlay playsInline muted={false} />
 
       {/* Remote Video Element */}
       <video
@@ -1779,14 +1803,14 @@ function RemoteParticipantTile({
       {/* Avatar Initials fallback when camera is off */}
       {!isVideoOn && (
         <div className="flex flex-col items-center justify-center gap-1">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-xs font-bold uppercase shadow-inner">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-black text-xs font-black uppercase shadow-inner">
             {displayName.slice(0, 2)}
           </div>
         </div>
       )}
 
       {/* Participant Name & Mic Badge */}
-      <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] text-white">
+      <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between px-1.5 py-0.5 rounded bg-black/80 backdrop-blur-md text-[10px] text-white">
         <span className="truncate max-w-[65px] font-medium">{displayName}</span>
         {isMuted ? (
           <MicOff className="w-3 h-3 text-red-400 shrink-0" />

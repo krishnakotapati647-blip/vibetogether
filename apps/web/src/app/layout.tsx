@@ -23,7 +23,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`dark ${fontSans.variable}`}>
-      <body className="antialiased min-h-screen flex flex-col bg-[#05060a] text-[#f1f2f6] font-sans selection:bg-purple-500/30 selection:text-white">
+      <body className="antialiased min-h-screen flex flex-col bg-black text-white font-sans selection:bg-amber-500/30 selection:text-amber-300">
         <Navbar />
         <main className="flex-1 pt-16">
           {children}

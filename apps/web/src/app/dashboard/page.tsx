@@ -45,17 +45,17 @@ export default function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Welcome Banner */}
-      <div className="relative overflow-hidden rounded-2xl glass-panel p-8 border-white/10 bg-gradient-to-r from-[#7c5cff]/20 via-[#0b0f24] to-[#3ea6ff]/10">
+      <div className="relative overflow-hidden rounded-2xl glass-panel p-8 border-white/10 bg-gradient-to-r from-amber-500/10 via-black to-yellow-500/5">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-white">
-              <Sparkles className="w-3.5 h-3.5 text-[#7c5cff]" />
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               Party Command Center
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
               Welcome back, {user?.name || 'Party Member'}!
             </h1>
-            <p className="text-xs sm:text-sm text-[#a0a0b8]">
+            <p className="text-xs sm:text-sm text-zinc-400">
               Ready to host your next party or catch up on your personal watchlist?
             </p>
           </div>
@@ -80,22 +80,22 @@ export default function DashboardPage() {
       {/* Quick Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <GlassCard className="p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#7c5cff]/10 border border-[#7c5cff]/20 flex items-center justify-center text-[#7c5cff]">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
             <Film className="w-6 h-6" />
           </div>
           <div>
             <div className="text-2xl font-bold text-white">{watchlist.length}</div>
-            <div className="text-xs text-[#a0a0b8]">Saved to Watchlist</div>
+            <div className="text-xs text-zinc-400">Saved to Watchlist</div>
           </div>
         </GlassCard>
 
         <GlassCard className="p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#3ea6ff]/10 border border-[#3ea6ff]/20 flex items-center justify-center text-[#3ea6ff]">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
             <Clock className="w-6 h-6" />
           </div>
           <div>
             <div className="text-2xl font-bold text-white">{history.length}</div>
-            <div className="text-xs text-[#a0a0b8]">Parties Attended</div>
+            <div className="text-xs text-zinc-400">Parties Attended</div>
           </div>
         </GlassCard>
 
@@ -105,7 +105,7 @@ export default function DashboardPage() {
           </div>
           <div>
             <div className="text-2xl font-bold text-white">100%</div>
-            <div className="text-xs text-[#a0a0b8]">Sync Accuracy</div>
+            <div className="text-xs text-zinc-400">Sync Accuracy</div>
           </div>
         </GlassCard>
 
@@ -115,7 +115,7 @@ export default function DashboardPage() {
           </div>
           <div>
             <div className="text-2xl font-bold text-white">Balanced</div>
-            <div className="text-xs text-[#a0a0b8]">Network Mode</div>
+            <div className="text-xs text-zinc-400">Network Mode</div>
           </div>
         </GlassCard>
       </div>
@@ -126,10 +126,10 @@ export default function DashboardPage() {
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-[#7c5cff]" />
+              <TrendingUp className="w-5 h-5 text-amber-400" />
               Popular for Tonight&apos;s Party
             </h3>
-            <Link href="/discover" className="text-xs text-[#7c5cff] hover:underline flex items-center gap-1">
+            <Link href="/discover" className="text-xs text-amber-400 hover:underline flex items-center gap-1">
               Browse More <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -137,8 +137,8 @@ export default function DashboardPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {trending.map((item) => (
               <Link key={item.id} href={`/movie/${item.id}`}>
-                <div className="group rounded-xl overflow-hidden glass-panel border-white/10 hover:border-[#7c5cff]/50 transition-all cursor-pointer">
-                  <div className="aspect-[2/3] bg-[#0b0f24] relative overflow-hidden">
+                <div className="group rounded-xl overflow-hidden glass-panel border-white/10 hover:border-amber-500/50 transition-all cursor-pointer">
+                  <div className="aspect-[2/3] bg-zinc-950 relative overflow-hidden">
                     {item.poster_path ? (
                       <img
                         src={`https://image.tmdb.org/t/p/w500${item.poster_path}`}
@@ -146,16 +146,16 @@ export default function DashboardPage() {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs text-[#6b6b80]">
+                      <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
                         No image
                       </div>
                     )}
                   </div>
                   <div className="p-2">
-                    <p className="text-xs font-semibold text-white truncate group-hover:text-[#7c5cff]">
+                    <p className="text-xs font-semibold text-white truncate group-hover:text-amber-400">
                       {item.title || item.name}
                     </p>
-                    <p className="text-[10px] text-[#6b6b80]">★ {item.vote_average?.toFixed(1) || '8.0'}</p>
+                    <p className="text-[10px] text-zinc-400">★ {item.vote_average?.toFixed(1) || '8.0'}</p>
                   </div>
                 </div>
               </Link>
@@ -167,10 +167,10 @@ export default function DashboardPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Bookmark className="w-5 h-5 text-[#3ea6ff]" />
+              <Bookmark className="w-5 h-5 text-amber-400" />
               My Watchlist
             </h3>
-            <Link href="/watchlist" className="text-xs text-[#3ea6ff] hover:underline">
+            <Link href="/watchlist" className="text-xs text-amber-400 hover:underline">
               View All
             </Link>
           </div>
@@ -180,7 +180,7 @@ export default function DashboardPage() {
               watchlist.slice(0, 4).map((w) => (
                 <div key={w.id} className="flex items-center justify-between p-2 rounded-lg bg-white/5">
                   <div className="flex items-center gap-3 truncate">
-                    <Film className="w-4 h-4 text-[#7c5cff] shrink-0" />
+                    <Film className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="text-xs font-medium text-white truncate">{w.title}</span>
                   </div>
                   <Link href={`/movie/${w.tmdbId}`}>

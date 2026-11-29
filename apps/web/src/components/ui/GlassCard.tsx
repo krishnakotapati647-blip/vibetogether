@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 
 interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  glow?: 'purple' | 'blue' | 'none';
+  glow?: 'gold' | 'blue' | 'purple' | 'none';
   hoverEffect?: boolean;
 }
 
@@ -17,8 +17,7 @@ export function GlassCard({
     <div
       className={cn(
         'glass-panel p-6 relative overflow-hidden',
-        glow === 'purple' && 'glass-glow-purple',
-        glow === 'blue' && 'glass-glow-blue',
+        (glow === 'gold' || glow === 'purple' || glow === 'blue') && 'glass-glow-gold',
         hoverEffect && 'glass-panel-hover cursor-pointer',
         className
       )}

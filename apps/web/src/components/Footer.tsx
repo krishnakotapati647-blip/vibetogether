@@ -10,11 +10,11 @@ export function Footer() {
           {/* Brand Info */}
           <div className="space-y-4 md:col-span-1">
             <Link href="/" className="flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center">
-                <Film className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center shadow-lg shadow-amber-500/20">
+                <Film className="w-5 h-5 text-black" />
               </div>
               <span className="text-lg font-bold text-white tracking-tight">
-                VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-indigo-300 to-cyan-400">TOGETHER</span>
+                VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500">TOGETHER</span>
               </span>
             </Link>
             <p className="text-xs text-[#6b6b80] leading-relaxed">

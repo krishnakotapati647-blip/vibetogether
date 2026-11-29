@@ -42,7 +42,7 @@ export default function WatchlistPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-white flex items-center gap-2">
-            <Bookmark className="w-8 h-8 text-[#7c5cff]" />
+            <Bookmark className="w-8 h-8 text-amber-400" />
             My Watchlist
           </h1>
           <p className="text-xs text-[#a0a0b8]">
@@ -68,8 +68,8 @@ export default function WatchlistPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4">
           {watchlist.map((item) => (
             <Link key={item.id} href={`/movie/${item.tmdbId}`}>
-              <div className="group relative rounded-xl overflow-hidden glass-panel border-white/10 hover:border-[#7c5cff]/60 transition-all cursor-pointer">
-                <div className="aspect-[2/3] bg-[#0b0f24] relative overflow-hidden">
+              <div className="group relative rounded-xl overflow-hidden glass-panel border-white/10 hover:border-amber-500/60 transition-all cursor-pointer">
+                <div className="aspect-[2/3] bg-zinc-950 relative overflow-hidden">
                   {item.posterPath ? (
                     <img
                       src={`https://image.tmdb.org/t/p/w500${item.posterPath}`}
@@ -91,7 +91,7 @@ export default function WatchlistPage() {
                 </div>
 
                 <div className="p-3">
-                  <h3 className="text-xs font-semibold text-white truncate group-hover:text-[#7c5cff]">
+                  <h3 className="text-xs font-semibold text-white truncate group-hover:text-amber-400">
                     {item.title}
                   </h3>
                   <p className="text-[10px] text-[#3ea6ff] mt-0.5">Start Party →</p>

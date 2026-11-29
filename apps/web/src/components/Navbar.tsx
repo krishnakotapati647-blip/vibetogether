@@ -49,12 +49,12 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
         {/* Brand */}
         <Link href="/" className="flex items-center space-x-2.5 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 group-hover:scale-105 transition-transform">
-            <Film className="w-5 h-5 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center shadow-lg shadow-amber-500/25 group-hover:scale-105 transition-transform">
+            <Film className="w-5 h-5 text-black font-bold" />
           </div>
           <div>
             <span className="text-lg font-black tracking-tight text-white flex items-center gap-1">
-              VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-indigo-300 to-cyan-400">TOGETHER</span>
+              VIBE<span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500">TOGETHER</span>
             </span>
           </div>
         </Link>
@@ -84,13 +84,13 @@ export function Navbar() {
         {/* Action Buttons */}
         <div className="hidden md:flex items-center space-x-2.5">
           <Link href="/join">
-            <button className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-white/10 transition-all flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-sky-400" />
+            <button className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-300 hover:text-amber-400 hover:bg-amber-500/10 border border-white/10 hover:border-amber-500/30 transition-all flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-amber-400" />
               <span>Join Party</span>
             </button>
           </Link>
           <Link href="/create">
-            <button className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:opacity-90 shadow-md shadow-violet-500/25 transition-all flex items-center gap-1.5">
+            <button className="px-4 py-2 rounded-xl text-xs font-extrabold text-black bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 shadow-md shadow-amber-500/25 border border-amber-300/40 transition-all flex items-center gap-1.5">
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Start Party</span>
             </button>
@@ -98,8 +98,8 @@ export function Navbar() {
 
           {user ? (
             <Link href="/profile">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-sky-500 p-[1.5px] cursor-pointer hover:scale-105 transition-transform">
-                <div className="w-full h-full rounded-full bg-[#080912] flex items-center justify-center text-xs font-bold text-white">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 p-[1.5px] cursor-pointer hover:scale-105 transition-transform">
+                <div className="w-full h-full rounded-full bg-black flex items-center justify-center text-xs font-bold text-amber-400">
                   {user.name?.charAt(0).toUpperCase() || 'U'}
                 </div>
               </div>
@@ -136,7 +136,7 @@ export function Navbar() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center space-x-2 px-3 py-2.5 rounded-lg text-sm text-[#f0f0f5] hover:bg-white/10"
                 >
-                  <Icon className="w-4 h-4 text-[#7c5cff]" />
+                  <Icon className="w-4 h-4 text-amber-400" />
                   <span>{link.label}</span>
                 </Link>
               );

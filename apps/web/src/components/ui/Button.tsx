@@ -14,10 +14,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const baseStyles = 'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-black disabled:opacity-50 disabled:cursor-not-allowed select-none';
 
     const variants = {
-      primary: 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:opacity-95 text-white shadow-lg shadow-indigo-500/25 focus:ring-indigo-500',
-      secondary: 'bg-[#0c0d12] hover:bg-[#161822] text-[#f8fafc] border border-white/[0.08] focus:ring-white/20',
-      glass: 'bg-white/[0.05] hover:bg-white/[0.1] text-white backdrop-blur-md border border-white/[0.08] hover:border-white/20 focus:ring-white/20',
-      ghost: 'bg-transparent hover:bg-white/5 text-[#94a3b8] hover:text-white focus:ring-white/10',
+      primary: 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold shadow-lg shadow-amber-500/30 border border-amber-300/40 focus:ring-amber-400',
+      secondary: 'bg-black hover:bg-neutral-900 text-amber-400 border border-amber-500/30 hover:border-amber-400/60 focus:ring-amber-400',
+      glass: 'bg-neutral-950 hover:bg-neutral-900 text-white border border-white/10 hover:border-amber-400/40 focus:ring-amber-400',
+      ghost: 'bg-transparent hover:bg-neutral-900 text-zinc-300 hover:text-amber-400 focus:ring-amber-400',
       danger: 'bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 focus:ring-red-500',
     };
 

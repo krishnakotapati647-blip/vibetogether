@@ -44,10 +44,10 @@ export default function SettingsPage() {
     <div className="max-w-3xl mx-auto px-4 py-12 space-y-8">
       <div>
         <h1 className="text-3xl font-extrabold text-white flex items-center gap-2">
-          <Settings className="w-8 h-8 text-[#7c5cff]" />
+          <Settings className="w-8 h-8 text-amber-400" />
           Platform Settings
         </h1>
-        <p className="text-xs text-[#a0a0b8]">
+        <p className="text-xs text-zinc-400">
           Configure Smart Network Mode, audio preferences, and playback defaults.
         </p>
       </div>
@@ -61,12 +61,12 @@ export default function SettingsPage() {
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Smart Network Mode */}
-        <GlassCard glow="purple" className="border-[#7c5cff]/30 space-y-4">
+        <GlassCard glow="gold" className="border-amber-500/30 space-y-4">
           <div className="flex items-center gap-2">
-            <Wifi className="w-5 h-5 text-[#7c5cff]" />
+            <Wifi className="w-5 h-5 text-amber-400" />
             <h3 className="text-sm font-semibold text-white">Smart Network Mode</h3>
           </div>
-          <p className="text-xs text-[#a0a0b8]">
+          <p className="text-xs text-zinc-400">
             Controls video stream resolution and WebRTC audio bandwidth based on your internet connection.
           </p>
 
@@ -98,12 +98,12 @@ export default function SettingsPage() {
                 onClick={() => setNetworkMode(mode.id)}
                 className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
                   networkMode === mode.id
-                    ? 'border-[#7c5cff] bg-[#7c5cff]/15 text-white'
-                    : 'border-white/10 bg-white/5 text-[#a0a0b8] hover:bg-white/10'
+                    ? 'border-amber-500 bg-amber-500/15 text-white'
+                    : 'border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10'
                 }`}
               >
                 <div className="text-xs font-semibold text-white">{mode.label}</div>
-                <div className="text-[11px] text-[#6b6b80] mt-1 leading-relaxed">{mode.desc}</div>
+                <div className="text-[11px] text-zinc-500 mt-1 leading-relaxed">{mode.desc}</div>
               </div>
             ))}
           </div>
@@ -112,14 +112,14 @@ export default function SettingsPage() {
         {/* Audio & Mic Mode */}
         <GlassCard className="space-y-4">
           <div className="flex items-center gap-2">
-            <Mic className="w-5 h-5 text-[#3ea6ff]" />
+            <Mic className="w-5 h-5 text-amber-400" />
             <h3 className="text-sm font-semibold text-white">Audio & Voice Calling</h3>
           </div>
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
             <div>
               <div className="text-xs font-semibold text-white">Movie-Mode Mic (Push-to-Talk)</div>
-              <div className="text-[11px] text-[#6b6b80]">
+              <div className="text-[11px] text-zinc-500">
                 Mutes microphone while video is playing. Hold Space bar to speak without TV echo.
               </div>
             </div>
@@ -127,20 +127,20 @@ export default function SettingsPage() {
               type="checkbox"
               checked={movieModeMic}
               onChange={(e) => setMovieModeMic(e.target.checked)}
-              className="w-4 h-4 rounded text-[#7c5cff] focus:ring-[#7c5cff]"
+              className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
             />
           </div>
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5">
             <div>
               <div className="text-xs font-semibold text-white">Chat Notification Sounds</div>
-              <div className="text-[11px] text-[#6b6b80]">Play a gentle ping when new messages arrive.</div>
+              <div className="text-[11px] text-zinc-500">Play a gentle ping when new messages arrive.</div>
             </div>
             <input
               type="checkbox"
               checked={notifications}
               onChange={(e) => setNotifications(e.target.checked)}
-              className="w-4 h-4 rounded text-[#7c5cff] focus:ring-[#7c5cff]"
+              className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
             />
           </div>
         </GlassCard>

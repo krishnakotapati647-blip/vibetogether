@@ -90,7 +90,7 @@ export default function MovieDetailsPage() {
   if (loading) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-[#7c5cff] border-t-transparent rounded-full animate-spin" />
+        <div className="w-10 h-10 border-4 border-amber-400 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -184,7 +184,7 @@ export default function MovieDetailsPage() {
               >
                 {inWatchlist ? (
                   <>
-                    <BookmarkCheck className="w-5 h-5 mr-2 text-[#7c5cff]" />
+                    <BookmarkCheck className="w-5 h-5 mr-2 text-amber-400" />
                     In Watchlist
                   </>
                 ) : (

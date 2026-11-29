@@ -8,21 +8,21 @@ export default function AboutPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-12 space-y-10">
       <div className="text-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] flex items-center justify-center mx-auto shadow-xl shadow-[#7c5cff]/30">
-          <Film className="w-6 h-6 text-white" />
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center mx-auto shadow-xl shadow-amber-500/30">
+          <Film className="w-6 h-6 text-black" />
         </div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
           About VibeTogether
         </h1>
-        <p className="text-xs sm:text-sm text-[#a0a0b8] max-w-xl mx-auto">
+        <p className="text-xs sm:text-sm text-zinc-400 max-w-xl mx-auto">
           An original, real-time cinematic entertainment watch party platform designed for synchronized movie experiences.
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <GlassCard glow="purple" className="space-y-3">
+        <GlassCard glow="gold" className="space-y-3">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#7c5cff]" />
+            <Sparkles className="w-5 h-5 text-amber-400" />
             <h3 className="text-base font-bold text-white">Our Mission</h3>
           </div>
           <p className="text-xs text-[#a0a0b8] leading-relaxed">

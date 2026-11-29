@@ -14,14 +14,15 @@ const config: Config = {
       },
       colors: {
         background: "#000000",
-        backgroundSecondary: "#050508",
-        surface: "#0a0a0f",
-        accentPurple: "#6366f1",
-        accentViolet: "#4f46e5",
-        accentBlue: "#06b6d4",
-        accentIndigo: "#6366f1",
+        backgroundSecondary: "#000000",
+        surface: "#0a0a0a",
         accentGold: "#f59e0b",
-        accentPink: "#ec4899",
+        gold: {
+          400: "#fbbf24",
+          500: "#f59e0b",
+          600: "#d97706",
+          700: "#b45309",
+        },
       },
       animation: {
         "pulse-slow": "pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite",

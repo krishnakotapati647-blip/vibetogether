@@ -7,8 +7,8 @@ import { GlassCard } from '@/components/ui/GlassCard';
 export default function NotFound() {
   return (
     <div className="min-h-[75vh] flex items-center justify-center px-4">
-      <GlassCard glow="purple" className="max-w-md w-full text-center p-8 space-y-6 border-[#7c5cff]/30">
-        <div className="w-16 h-16 rounded-2xl bg-[#7c5cff]/20 border border-[#7c5cff]/30 flex items-center justify-center mx-auto text-[#7c5cff]">
+      <GlassCard glow="gold" className="max-w-md w-full text-center p-8 space-y-6 border-amber-500/30">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
           <Film className="w-8 h-8" />
         </div>
 

@@ -43,12 +43,12 @@ export default function SignupPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center space-x-2">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] flex items-center justify-center">
-              <Film className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center shadow-lg shadow-amber-500/20">
+              <Film className="w-5 h-5 text-black" />
             </div>
           </Link>
           <h2 className="text-2xl font-bold text-white tracking-tight">Create your VibeTogether Account</h2>
-          <p className="text-xs text-[#a0a0b8]">Unlock personal watchlists, watch party histories, and party recaps</p>
+          <p className="text-xs text-zinc-400">Unlock personal watchlists, watch party histories, and party recaps</p>
         </div>
 
         {error && (
@@ -57,7 +57,7 @@ export default function SignupPage() {
           </div>
         )}
 
-        <GlassCard glow="purple" className="border-[#7c5cff]/30">
+        <GlassCard glow="gold" className="border-amber-500/30">
           <form onSubmit={handleSignup} className="space-y-4">
             <Input
               label="Full Name or Nickname"

@@ -87,26 +87,24 @@ export default function LandingPage() {
     <div className="space-y-28 pb-24 overflow-hidden">
       {/* ─── Hero Section ───────────────────────────────────── */}
       <section className="relative pt-10 md:pt-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        {/* Ambient Cosmic Radial Glows */}
+        {/* Ambient Luxury Gold Ambient Glows */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 -z-10 pointer-events-none w-full max-w-7xl h-[650px] overflow-hidden">
-          <div className="absolute top-[-80px] left-1/2 -translate-x-1/2 w-[700px] h-[450px] bg-gradient-to-tr from-violet-600/20 via-indigo-500/20 to-sky-400/10 rounded-full blur-[140px]" />
-          <div className="absolute top-[180px] right-[-100px] w-[450px] h-[350px] bg-pink-500/10 rounded-full blur-[130px]" />
-          <div className="absolute top-[150px] left-[-100px] w-[450px] h-[350px] bg-sky-500/10 rounded-full blur-[130px]" />
+          <div className="absolute top-[-80px] left-1/2 -translate-x-1/2 w-[700px] h-[450px] bg-gradient-to-tr from-amber-500/10 via-yellow-500/5 to-transparent rounded-full blur-[140px]" />
         </div>
 
         <div className="text-center space-y-6 max-w-4xl mx-auto">
           {/* Eyebrow Pill */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs font-semibold text-zinc-300 backdrop-blur-xl shadow-inner hover:border-violet-500/40 transition-colors">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs font-semibold text-zinc-300 backdrop-blur-xl shadow-inner hover:border-amber-500/40 transition-colors">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50" />
             <span className="tracking-wide">REELIPSE-INSPIRED SYNC ENGINE</span>
             <span className="text-zinc-600">•</span>
-            <span className="text-violet-400 font-bold">100% FREE & ZERO EXTENSION</span>
+            <span className="text-amber-400 font-bold">100% FREE & ZERO EXTENSION</span>
           </div>
 
           {/* Main Cinematic Title */}
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white leading-[1.08]">
             Movie night, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-violet-400">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-amber-200 to-amber-400">
               minus the distance.
             </span>
           </h1>
@@ -120,16 +118,16 @@ export default function LandingPage() {
           {/* Call-to-Action Group */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
             <Link href="/create" className="w-full sm:w-auto">
-              <button className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white font-bold text-sm shadow-xl shadow-violet-500/30 hover:shadow-violet-500/50 transition-all flex items-center justify-center gap-2 group">
-                <Play className="w-4 h-4 fill-white" />
+              <button className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold text-sm shadow-xl shadow-amber-500/25 hover:shadow-amber-500/40 border border-amber-300/40 transition-all flex items-center justify-center gap-2 group">
+                <Play className="w-4 h-4 fill-black" />
                 <span>Start a Watch Party — It&apos;s Free</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </button>
             </Link>
 
             <Link href="/join" className="w-full sm:w-auto">
-              <button className="w-full sm:w-auto px-7 py-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-white/20 text-white font-semibold text-sm backdrop-blur-xl transition-all flex items-center justify-center gap-2">
-                <Users className="w-4 h-4 text-sky-400" />
+              <button className="w-full sm:w-auto px-7 py-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-500/40 text-white hover:text-amber-300 font-semibold text-sm backdrop-blur-xl transition-all flex items-center justify-center gap-2">
+                <Users className="w-4 h-4 text-amber-400" />
                 <span>Join with Code</span>
               </button>
             </Link>
@@ -159,10 +157,10 @@ export default function LandingPage() {
         {/* ─── Interactive Theater Mockup ───────────────────── */}
         <div className="relative mt-16 max-w-5xl mx-auto">
           {/* Glowing Backlight */}
-          <div className="absolute inset-0 bg-gradient-to-r from-violet-600/30 to-sky-500/20 blur-3xl rounded-3xl -z-10 transform scale-95" />
+          <div className="absolute inset-0 bg-gradient-to-r from-amber-500/15 to-yellow-500/10 blur-3xl rounded-3xl -z-10 transform scale-95" />
 
           {/* Mockup Frame */}
-          <div className="rounded-2xl border border-white/[0.12] bg-[#090b14]/90 backdrop-blur-2xl shadow-2xl overflow-hidden">
+          <div className="rounded-2xl border border-white/[0.12] bg-black/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
             {/* Window Topbar */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.08] bg-white/[0.02]">
               <div className="flex items-center gap-2">
@@ -183,14 +181,14 @@ export default function LandingPage() {
             </div>
 
             {/* Video Player Showcase Area */}
-            <div className="relative aspect-video sm:aspect-[21/9] bg-gradient-to-b from-[#0b0f20] to-[#05060b] flex items-center justify-center overflow-hidden">
+            <div className="relative aspect-video sm:aspect-[21/9] bg-gradient-to-b from-zinc-950 to-black flex items-center justify-center overflow-hidden">
               {/* Cinematic Backdrop Pattern */}
-              <div className="absolute inset-0 opacity-40 bg-[radial-gradient(#8b5cf6_1px,transparent_1px)] [background-size:24px_24px]" />
+              <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#f59e0b_1px,transparent_1px)] [background-size:24px_24px]" />
 
               {/* Simulated Movie Visual Content */}
               <div className="text-center space-y-3 z-10 p-6">
-                <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-violet-600 to-sky-500 flex items-center justify-center text-white mx-auto shadow-2xl shadow-violet-500/50 animate-pulse-slow">
-                  <Play className="w-7 h-7 fill-white ml-1" />
+                <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center text-black mx-auto shadow-2xl shadow-amber-500/30 animate-pulse-slow">
+                  <Play className="w-7 h-7 fill-black ml-1" />
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-xl font-bold text-white tracking-tight">Interstellar (4K Ultra-HD)</h3>
@@ -200,15 +198,15 @@ export default function LandingPage() {
 
               {/* Floating Participant Bubbles (LiveKit Call Simulation) */}
               <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
-                <div className="flex items-center gap-2 p-1.5 pr-3 rounded-full bg-black/60 border border-white/10 backdrop-blur-md">
-                  <div className="w-7 h-7 rounded-full bg-violet-600 flex items-center justify-center text-white text-xs font-bold ring-2 ring-emerald-400">
+                <div className="flex items-center gap-2 p-1.5 pr-3 rounded-full bg-black/80 border border-amber-500/30 backdrop-blur-md">
+                  <div className="w-7 h-7 rounded-full bg-amber-500 flex items-center justify-center text-black text-xs font-bold ring-2 ring-amber-400">
                     A
                   </div>
                   <span className="text-[11px] text-white font-medium">Alex (Host)</span>
-                  <Mic className="w-3 h-3 text-emerald-400 ml-1" />
+                  <Mic className="w-3 h-3 text-amber-400 ml-1" />
                 </div>
-                <div className="flex items-center gap-2 p-1.5 pr-3 rounded-full bg-black/60 border border-white/10 backdrop-blur-md">
-                  <div className="w-7 h-7 rounded-full bg-sky-600 flex items-center justify-center text-white text-xs font-bold">
+                <div className="flex items-center gap-2 p-1.5 pr-3 rounded-full bg-black/80 border border-white/10 backdrop-blur-md">
+                  <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center text-amber-400 text-xs font-bold">
                     S
                   </div>
                   <span className="text-[11px] text-zinc-300 font-medium">Sarah</span>
@@ -223,10 +221,10 @@ export default function LandingPage() {
               </div>
 
               {/* Chat Bubble Simulation */}
-              <div className="absolute bottom-4 left-4 z-20 max-w-xs p-3 rounded-xl bg-black/75 border border-white/10 backdrop-blur-md text-xs text-white space-y-1 shadow-lg">
+              <div className="absolute bottom-4 left-4 z-20 max-w-xs p-3 rounded-xl bg-black/85 border border-white/10 backdrop-blur-md text-xs text-white space-y-1 shadow-lg">
                 <div className="flex items-center gap-1.5 text-zinc-400 text-[10px]">
-                  <MessageSquare className="w-3 h-3 text-violet-400" />
-                  <span className="font-semibold text-violet-300">Sarah:</span>
+                  <MessageSquare className="w-3 h-3 text-amber-400" />
+                  <span className="font-semibold text-amber-300">Sarah:</span>
                   <span>just now</span>
                 </div>
                 <p className="text-[11px] text-zinc-200">
@@ -236,8 +234,8 @@ export default function LandingPage() {
 
               {/* Scrubber Timeline Bar */}
               <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/10">
-                <div className="h-full w-[60%] bg-gradient-to-r from-violet-600 to-sky-400 relative">
-                  <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md shadow-violet-500" />
+                <div className="h-full w-[60%] bg-gradient-to-r from-amber-500 to-yellow-400 relative">
+                  <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md shadow-amber-500" />
                 </div>
               </div>
             </div>
@@ -246,11 +244,11 @@ export default function LandingPage() {
 
         {/* ─── Quick Inline Launch Section ──────────────────── */}
         <div className="mt-12 max-w-2xl mx-auto">
-          <GlassCard glow="purple" className="border-white/10 bg-white/[0.02]">
+          <GlassCard glow="gold" className="border-amber-500/20 bg-black/60">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-violet-400 fill-violet-400" />
+                  <Zap className="w-4 h-4 text-amber-400 fill-amber-400" />
                   Instant Watch Party Room
                 </h3>
                 <p className="text-xs text-zinc-400 mt-0.5">Start watching with friends in one click.</p>
@@ -260,9 +258,9 @@ export default function LandingPage() {
                   <button
                     key={t}
                     onClick={() => setActiveTab(t)}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                    className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
                       activeTab === t
-                        ? 'bg-violet-600 text-white shadow-sm'
+                        ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-sm'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
@@ -283,7 +281,7 @@ export default function LandingPage() {
                 variant="primary"
                 type="submit"
                 isLoading={loading}
-                className="whitespace-nowrap px-6 py-2.5 bg-gradient-to-r from-violet-600 to-sky-500 font-bold text-xs"
+                className="whitespace-nowrap px-6 py-2.5 font-bold text-xs"
               >
                 Launch Room <ArrowRight className="w-4 h-4 ml-1.5" />
               </Button>
@@ -323,18 +321,18 @@ export default function LandingPage() {
           </GlassCard>
 
           {/* Card 2: Local Video */}
-          <GlassCard hoverEffect glow="purple" className="space-y-3.5 border-violet-500/20 bg-violet-500/[0.02]">
-            <div className="w-12 h-12 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-400">
+          <GlassCard hoverEffect glow="gold" className="space-y-3.5 border-amber-500/20 bg-amber-500/[0.02]">
+            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
               <FileVideo className="w-6 h-6" />
             </div>
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-white">Local Video</h3>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 font-mono">Zero Upload</span>
+              <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-400 font-mono">Zero Upload</span>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed">
               Select your own local video file. File hashes verify matching content. Not a single byte is uploaded to any server.
             </p>
-            <div className="pt-2 text-[11px] font-mono text-violet-400/90">
+            <div className="pt-2 text-[11px] font-mono text-amber-400/90">
               ✓ 4K Support • MP4, MKV, WebM
             </div>
           </GlassCard>
@@ -374,12 +372,12 @@ export default function LandingPage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <div className="flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-violet-400" />
+              <TrendingUp className="w-5 h-5 text-amber-400" />
               <h2 className="text-2xl font-bold text-white tracking-tight">Trending Movies & Shows</h2>
             </div>
             <p className="text-xs text-zinc-400 mt-1">Discover popular titles and launch watch parties directly.</p>
           </div>
-          <Link href="/discover" className="text-xs font-semibold text-violet-400 hover:text-white flex items-center gap-1 transition-colors">
+          <Link href="/discover" className="text-xs font-semibold text-amber-400 hover:text-white flex items-center gap-1 transition-colors">
             <span>Explore All</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
@@ -391,7 +389,7 @@ export default function LandingPage() {
                 <Link
                   key={movie.id}
                   href={`/movie/${movie.id}`}
-                  className="group relative rounded-xl overflow-hidden border border-white/10 bg-white/[0.02] hover:border-violet-500/40 transition-all hover:scale-[1.02]"
+                  className="group relative rounded-xl overflow-hidden border border-white/10 bg-white/[0.02] hover:border-amber-500/40 transition-all hover:scale-[1.02]"
                 >
                   <div className="aspect-[2/3] w-full bg-zinc-900 relative">
                     {movie.poster_path ? (
@@ -413,7 +411,7 @@ export default function LandingPage() {
                     </div>
                   </div>
                   <div className="p-2.5">
-                    <h4 className="text-xs font-semibold text-white truncate group-hover:text-violet-400 transition-colors">
+                    <h4 className="text-xs font-semibold text-white truncate group-hover:text-amber-400 transition-colors">
                       {movie.title || movie.name}
                     </h4>
                     <p className="text-[10px] text-zinc-500 mt-0.5">

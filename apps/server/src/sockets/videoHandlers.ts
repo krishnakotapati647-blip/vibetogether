@@ -107,14 +107,13 @@ export function videoHandlers(
       const roomId = getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const parsed = VideoCommandSchema.safeParse(data);
-      if (!parsed.success) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'INVALID_PAYLOAD',
-          message: 'Invalid play command',
-        });
-        return;
-      }
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
+        ? Math.round(raw.positionMs)
+        : 0;
+      const bVer = typeof raw.baseVersion === 'number' && !isNaN(raw.baseVersion)
+        ? raw.baseVersion
+        : 0;
 
       let current = getPlayback(roomId);
       const now = Date.now();
@@ -125,7 +124,7 @@ export function videoHandlers(
           mediaId: null,
           mediaType: 'youtube',
           status: 'playing',
-          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
           hostId: user.id,
@@ -137,12 +136,12 @@ export function videoHandlers(
         return;
       }
 
-      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
+      const nextVersion = Math.max(current.version, bVer) + 1;
       const updated: PlaybackState = {
         ...current,
         version: nextVersion,
         status: 'playing',
-        anchorPositionMs: parsed.data.positionMs,
+        anchorPositionMs: pos,
         anchorServerTs: now,
         updatedBy: user.id,
       };
@@ -150,7 +149,7 @@ export function videoHandlers(
       setPlayback(roomId, updated);
       broadcastSync(io, roomId, updated);
 
-      logger.debug({ roomId, userId: user.id, positionMs: parsed.data.positionMs }, 'Video play broadcasted');
+      logger.info({ roomId, userId: user.id, positionMs: pos }, 'Video play broadcasted to room');
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:play failed');
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
@@ -166,14 +165,13 @@ export function videoHandlers(
       const roomId = getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const parsed = VideoCommandSchema.safeParse(data);
-      if (!parsed.success) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'INVALID_PAYLOAD',
-          message: 'Invalid pause command',
-        });
-        return;
-      }
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
+        ? Math.round(raw.positionMs)
+        : 0;
+      const bVer = typeof raw.baseVersion === 'number' && !isNaN(raw.baseVersion)
+        ? raw.baseVersion
+        : 0;
 
       let current = getPlayback(roomId);
       const now = Date.now();
@@ -184,7 +182,7 @@ export function videoHandlers(
           mediaId: null,
           mediaType: 'youtube',
           status: 'paused',
-          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
           hostId: user.id,
@@ -196,12 +194,12 @@ export function videoHandlers(
         return;
       }
 
-      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
+      const nextVersion = Math.max(current.version, bVer) + 1;
       const updated: PlaybackState = {
         ...current,
         version: nextVersion,
         status: 'paused',
-        anchorPositionMs: parsed.data.positionMs,
+        anchorPositionMs: pos,
         anchorServerTs: now,
         updatedBy: user.id,
       };
@@ -209,7 +207,7 @@ export function videoHandlers(
       setPlayback(roomId, updated);
       broadcastSync(io, roomId, updated);
 
-      logger.debug({ roomId, userId: user.id, positionMs: parsed.data.positionMs }, 'Video pause broadcasted');
+      logger.info({ roomId, userId: user.id, positionMs: pos }, 'Video pause broadcasted to room');
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:pause failed');
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
@@ -225,14 +223,13 @@ export function videoHandlers(
       const roomId = getRoomForSocket(socket.id);
       if (!roomId) return;
 
-      const parsed = VideoCommandSchema.safeParse(data);
-      if (!parsed.success) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'INVALID_PAYLOAD',
-          message: 'Invalid seek command',
-        });
-        return;
-      }
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
+      const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
+        ? Math.round(raw.positionMs)
+        : 0;
+      const bVer = typeof raw.baseVersion === 'number' && !isNaN(raw.baseVersion)
+        ? raw.baseVersion
+        : 0;
 
       let current = getPlayback(roomId);
       const now = Date.now();
@@ -243,7 +240,7 @@ export function videoHandlers(
           mediaId: null,
           mediaType: 'youtube',
           status: 'paused',
-          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
           hostId: user.id,
@@ -255,11 +252,11 @@ export function videoHandlers(
         return;
       }
 
-      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
+      const nextVersion = Math.max(current.version, bVer) + 1;
       const updated: PlaybackState = {
         ...current,
         version: nextVersion,
-        anchorPositionMs: parsed.data.positionMs,
+        anchorPositionMs: pos,
         anchorServerTs: now,
         updatedBy: user.id,
       };
@@ -267,8 +264,8 @@ export function videoHandlers(
       setPlayback(roomId, updated);
       broadcastSync(io, roomId, updated);
 
-      logger.debug(
-        { roomId, userId: user.id, positionMs: parsed.data.positionMs },
+      logger.info(
+        { roomId, userId: user.id, positionMs: pos },
         'Video seek broadcasted',
       );
     } catch (error) {

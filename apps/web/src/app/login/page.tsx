@@ -59,12 +59,12 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center space-x-2">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#7c5cff] to-[#3ea6ff] flex items-center justify-center">
-              <Film className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 flex items-center justify-center shadow-lg shadow-amber-500/20">
+              <Film className="w-5 h-5 text-black" />
             </div>
           </Link>
           <h2 className="text-2xl font-bold text-white tracking-tight">Welcome Back to VibeTogether</h2>
-          <p className="text-xs text-[#a0a0b8]">Sign in to your account or jump straight in with Instant Guest Access</p>
+          <p className="text-xs text-zinc-400">Sign in to your account or jump straight in with Instant Guest Access</p>
         </div>
 
         {error && (
@@ -75,9 +75,9 @@ export default function LoginPage() {
 
         <div className="space-y-4">
           {/* Instant Guest Access Card */}
-          <GlassCard glow="purple" className="border-[#7c5cff]/30">
+          <GlassCard glow="gold" className="border-amber-500/30">
             <div className="flex items-center space-x-2 mb-3">
-              <UserCheck className="w-5 h-5 text-[#7c5cff]" />
+              <UserCheck className="w-5 h-5 text-amber-400" />
               <h3 className="text-sm font-semibold text-white">Instant Guest Access (No Password)</h3>
             </div>
             <form onSubmit={handleGuestLogin} className="space-y-3">
@@ -128,7 +128,7 @@ export default function LoginPage() {
 
             <div className="mt-4 text-center text-xs text-[#a0a0b8]">
               Don&apos;t have an account?{' '}
-              <Link href="/signup" className="text-[#7c5cff] hover:underline font-medium">
+              <Link href="/signup" className="text-amber-400 hover:underline font-medium">
                 Create Account
               </Link>
             </div>
