@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/server build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/database exec prisma migrate deploy && pnpm --filter @vibetogether/server build
     startCommand: node apps/server/dist/index.js
     healthCheckPath: /api/health
     envVars:
