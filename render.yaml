@@ -6,7 +6,7 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: pnpm install && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/server build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @vibetogether/database generate && pnpm --filter @vibetogether/server build
     startCommand: pnpm --filter @vibetogether/server start
     healthCheckPath: /api/health
     envVars:
