@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/services/api';
-import { setPendingLocalFile, formatFileSize } from '@/lib/utils';
+import { setPendingLocalFile, formatFileSize, parseYouTubeVideoId } from '@/lib/utils';
 
 export default function CreatePartyPage() {
   const router = useRouter();
@@ -35,7 +35,7 @@ export default function CreatePartyPage() {
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [localFile, setLocalFile] = useState<File | null>(null);
   const [password, setPassword] = useState('');
-  const [controlMode, setControlMode] = useState<'HOST_ONLY' | 'EVERYONE' | 'REQUEST'>('HOST_ONLY');
+  const [controlMode, setControlMode] = useState<'HOST_ONLY' | 'EVERYONE' | 'REQUEST'>('EVERYONE');
   const [chatEnabled, setChatEnabled] = useState(true);
   const [maxParticipants, setMaxParticipants] = useState(12);
   const [isLoading, setIsLoading] = useState(false);
@@ -105,7 +105,8 @@ export default function CreatePartyPage() {
 
       // If YouTube URL provided, save it to session
       if (mediaType === 'youtube' && youtubeUrl.trim()) {
-        sessionStorage.setItem(`room_${room.publicId}_yt`, youtubeUrl.trim());
+        const vid = parseYouTubeVideoId(youtubeUrl.trim()) || youtubeUrl.trim();
+        sessionStorage.setItem(`room_${room.publicId}_yt`, vid);
       }
 
       // If Local Video File provided, register it in memory for instant room load

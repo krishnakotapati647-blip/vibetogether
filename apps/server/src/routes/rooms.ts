@@ -26,7 +26,7 @@ router.post('/', requireAuth, validate(CreateRoomSchema), async (req, res, next)
       visibility: visibility || 'PRIVATE',
       password,
       maxParticipants: maxParticipants || 12,
-      controlMode: controlMode || 'HOST_ONLY',
+      controlMode: controlMode || 'EVERYONE',
       chatEnabled: chatEnabled !== false,
       mediaType: mediaType || undefined,
       mediaTitle: mediaTitle || undefined,

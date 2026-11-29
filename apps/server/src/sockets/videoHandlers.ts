@@ -71,14 +71,6 @@ export function videoHandlers(
       }
 
       const current = getPlayback(roomId);
-      if (current && current.controlMode === 'HOST_ONLY' && current.hostId !== user.id) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'FORBIDDEN',
-          message: 'Only the room host can load media in HOST_ONLY mode',
-        });
-        return;
-      }
-
       const now = Date.now();
       const state: PlaybackState = {
         version: current ? current.version + 1 : 1,
@@ -89,7 +81,7 @@ export function videoHandlers(
         anchorServerTs: now,
         rate: 1,
         hostId: current?.hostId ?? user.id,
-        controlMode: current?.controlMode ?? 'HOST_ONLY',
+        controlMode: current?.controlMode ?? 'EVERYONE',
         updatedBy: user.id,
       };
 
@@ -97,8 +89,8 @@ export function videoHandlers(
       broadcastSync(io, roomId, state);
 
       logger.info(
-        { roomId, userId: user.id, mediaId: parsed.data.mediaId },
-        'Video loaded',
+        { roomId, userId: user.id, mediaId: parsed.data.mediaId, mediaType: parsed.data.mediaType },
+        'Video loaded and broadcasted to room',
       );
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:load failed');
@@ -124,34 +116,31 @@ export function videoHandlers(
         return;
       }
 
-      const current = getPlayback(roomId);
-      if (!current) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'NO_MEDIA',
-          message: 'No media loaded in this room',
-        });
-        return;
-      }
-
-      // Check Host Only permission
-      if (current.controlMode === 'HOST_ONLY' && current.hostId !== user.id) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'FORBIDDEN',
-          message: 'Only the room host can control playback',
-        });
-        return;
-      }
-
-      // Version-based conflict resolution
-      if (parsed.data.baseVersion !== current.version) {
-        socket.emit(SOCKET_EVENTS.VIDEO_SYNC, current);
-        return;
-      }
-
+      let current = getPlayback(roomId);
       const now = Date.now();
+
+      if (!current) {
+        current = {
+          version: 1,
+          mediaId: null,
+          mediaType: 'youtube',
+          status: 'playing',
+          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorServerTs: now,
+          rate: 1,
+          hostId: user.id,
+          controlMode: 'EVERYONE',
+          updatedBy: user.id,
+        };
+        setPlayback(roomId, current);
+        broadcastSync(io, roomId, current);
+        return;
+      }
+
+      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
       const updated: PlaybackState = {
         ...current,
-        version: current.version + 1,
+        version: nextVersion,
         status: 'playing',
         anchorPositionMs: parsed.data.positionMs,
         anchorServerTs: now,
@@ -161,7 +150,7 @@ export function videoHandlers(
       setPlayback(roomId, updated);
       broadcastSync(io, roomId, updated);
 
-      logger.debug({ roomId, userId: user.id }, 'Video play');
+      logger.debug({ roomId, userId: user.id, positionMs: parsed.data.positionMs }, 'Video play broadcasted');
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:play failed');
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
@@ -186,43 +175,41 @@ export function videoHandlers(
         return;
       }
 
-      const current = getPlayback(roomId);
+      let current = getPlayback(roomId);
+      const now = Date.now();
+
       if (!current) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'NO_MEDIA',
-          message: 'No media loaded in this room',
-        });
+        current = {
+          version: 1,
+          mediaId: null,
+          mediaType: 'youtube',
+          status: 'paused',
+          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorServerTs: now,
+          rate: 1,
+          hostId: user.id,
+          controlMode: 'EVERYONE',
+          updatedBy: user.id,
+        };
+        setPlayback(roomId, current);
+        broadcastSync(io, roomId, current);
         return;
       }
 
-      // Check Host Only permission
-      if (current.controlMode === 'HOST_ONLY' && current.hostId !== user.id) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'FORBIDDEN',
-          message: 'Only the room host can control playback',
-        });
-        return;
-      }
-
-      // Version-based conflict resolution
-      if (parsed.data.baseVersion !== current.version) {
-        socket.emit(SOCKET_EVENTS.VIDEO_SYNC, current);
-        return;
-      }
-
+      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
       const updated: PlaybackState = {
         ...current,
-        version: current.version + 1,
+        version: nextVersion,
         status: 'paused',
         anchorPositionMs: parsed.data.positionMs,
-        anchorServerTs: Date.now(),
+        anchorServerTs: now,
         updatedBy: user.id,
       };
 
       setPlayback(roomId, updated);
       broadcastSync(io, roomId, updated);
 
-      logger.debug({ roomId, userId: user.id }, 'Video pause');
+      logger.debug({ roomId, userId: user.id, positionMs: parsed.data.positionMs }, 'Video pause broadcasted');
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:pause failed');
       socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
@@ -247,35 +234,33 @@ export function videoHandlers(
         return;
       }
 
-      const current = getPlayback(roomId);
+      let current = getPlayback(roomId);
+      const now = Date.now();
+
       if (!current) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'NO_MEDIA',
-          message: 'No media loaded in this room',
-        });
+        current = {
+          version: 1,
+          mediaId: null,
+          mediaType: 'youtube',
+          status: 'paused',
+          anchorPositionMs: parsed.data.positionMs || 0,
+          anchorServerTs: now,
+          rate: 1,
+          hostId: user.id,
+          controlMode: 'EVERYONE',
+          updatedBy: user.id,
+        };
+        setPlayback(roomId, current);
+        broadcastSync(io, roomId, current);
         return;
       }
 
-      // Check Host Only permission
-      if (current.controlMode === 'HOST_ONLY' && current.hostId !== user.id) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'FORBIDDEN',
-          message: 'Only the room host can control playback',
-        });
-        return;
-      }
-
-      // Version-based conflict resolution
-      if (parsed.data.baseVersion !== current.version) {
-        socket.emit(SOCKET_EVENTS.VIDEO_SYNC, current);
-        return;
-      }
-
+      const nextVersion = Math.max(current.version, (parsed.data.baseVersion ?? 0)) + 1;
       const updated: PlaybackState = {
         ...current,
-        version: current.version + 1,
+        version: nextVersion,
         anchorPositionMs: parsed.data.positionMs,
-        anchorServerTs: Date.now(),
+        anchorServerTs: now,
         updatedBy: user.id,
       };
 
@@ -284,7 +269,7 @@ export function videoHandlers(
 
       logger.debug(
         { roomId, userId: user.id, positionMs: parsed.data.positionMs },
-        'Video seek',
+        'Video seek broadcasted',
       );
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'video:seek failed');
