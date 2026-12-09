@@ -6,11 +6,17 @@ import { AppError } from '../middleware/errorHandler.js';
 import { CreateRoomSchema, JoinRoomSchema } from '@vibetogether/shared';
 import { AccessToken } from 'livekit-server-sdk';
 import { roomStore } from '../services/roomStore.js';
+import { isUserInSocketRoom } from '../sockets/roomHandlers.js';
 
 const router = Router();
 const APP_URL = process.env.APP_URL || 'http://localhost:3000';
-const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'APIpwtsk3iguaqm';
-const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secret';
+
+function getLiveKitConfig() {
+  const apiKey = process.env.LIVEKIT_API_KEY?.trim();
+  const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+  const url = (process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL)?.trim();
+  return { apiKey, apiSecret, url };
+}
 
 // POST /api/rooms - Create Room
 router.post('/', requireAuth, validate(CreateRoomSchema), async (req, res, next) => {
@@ -247,11 +253,31 @@ router.post('/:publicId/livekit-token', requireAuth, async (req, res, next) => {
       throw new AppError(404, 'ROOM_NOT_FOUND', 'Room not active or not found');
     }
 
+    const isParticipant =
+      room.hostId === user.id ||
+      room.participants.some(
+        (p) => !p.removed && !p.leftAt && ((user.isGuest && p.guestId === user.id) || (!user.isGuest && p.userId === user.id))
+      ) ||
+      isUserInSocketRoom(publicId, user.id);
+
+    if (!isParticipant) {
+      throw new AppError(403, 'NOT_A_MEMBER', 'You must join the room before requesting a media token');
+    }
+
+    const { apiKey, apiSecret, url: livekitUrl } = getLiveKitConfig();
+    if (!apiKey || !apiSecret || !livekitUrl) {
+      throw new AppError(
+        503,
+        'LIVEKIT_NOT_CONFIGURED',
+        'LiveKit credentials are not configured on this server'
+      );
+    }
+
     const roomName = `vt_${room.publicId}`;
     const identity = user.id;
 
     // Create LiveKit access token
-    const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+    const at = new AccessToken(apiKey, apiSecret, {
       identity,
       name: user.name,
       ttl: '1h',
@@ -266,7 +292,6 @@ router.post('/:publicId/livekit-token', requireAuth, async (req, res, next) => {
     });
 
     const token = await at.toJwt();
-    const livekitUrl = process.env.LIVEKIT_URL || 'wss://vibetogether-staging-y5azbo4s.livekit.cloud';
 
     const iceServers = [
       { urls: 'stun:stun.l.google.com:19302' },

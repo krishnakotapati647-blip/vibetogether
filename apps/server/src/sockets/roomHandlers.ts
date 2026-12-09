@@ -4,6 +4,7 @@ import type { SocketUser } from './index.js';
 import {
   SOCKET_EVENTS,
   DEFAULT_MAX_PARTICIPANTS,
+  AvStateChangeSchema,
 } from '@vibetogether/shared';
 import { getPlayback, updatePlaybackHost } from './videoHandlers.js';
 import { getRecentChat } from './chatHandlers.js';
@@ -21,8 +22,11 @@ const socketUsers = new Map<string, SocketUser>();
 // roomId -> current host userId
 export const roomHosts = new Map<string, string>();
 
-// roomId -> Map of socketId/userId -> { micEnabled: boolean, camEnabled: boolean }
-export const roomAvStates = new Map<string, Map<string, { micEnabled: boolean; camEnabled: boolean }>>();
+// roomId -> Map of socketId/userId -> { micEnabled: boolean, camEnabled: boolean, screenEnabled?: boolean }
+export const roomAvStates = new Map<
+  string,
+  Map<string, { micEnabled: boolean; camEnabled: boolean; screenEnabled?: boolean }>
+>();
 
 // ─── Helpers ────────────────────────────────────────────────
 function joinRoom(roomId: string, socketId: string) {
@@ -61,6 +65,18 @@ export function getRoomForSocket(socketId: string): string | null {
 /** Returns the user metadata for a socket, or null. */
 export function getUserForSocket(socketId: string): SocketUser | null {
   return socketUsers.get(socketId) ?? null;
+}
+
+/** Returns true if the given userId currently has an active socket in the room. */
+export function isUserInSocketRoom(roomId: string, userId: string): boolean {
+  const members = roomMembers.get(roomId);
+  if (!members) return false;
+  for (const sid of members) {
+    if (socketUsers.get(sid)?.id === userId) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Returns all participant metadata for a room. */
@@ -124,7 +140,7 @@ export function roomHandlers(
   socketUsers.set(socket.id, user);
 
   // ── room:join ─────────────────────────────────────────────
-  socket.on(SOCKET_EVENTS.ROOM_JOIN, (data: { publicId: string; password?: string }, ack?: (res: any) => void) => {
+  socket.on(SOCKET_EVENTS.ROOM_JOIN, async (data: { publicId: string; password?: string }, ack?: (res: any) => void) => {
     try {
       const { publicId } = data;
       if (!publicId || typeof publicId !== 'string') {
@@ -172,7 +188,7 @@ export function roomHandlers(
       // Send snapshot to the joining client (with actual playback state and recent chat)
       const participants = getRoomParticipants(publicId);
       const playback = getPlayback(publicId);
-      const chat = getRecentChat(publicId);
+      const chat = await getRecentChat(publicId);
 
       const snapshot = {
         room: {
@@ -268,24 +284,38 @@ export function roomHandlers(
     }
   });
 
-  socket.on('av:state_change', (data: { publicId?: string; roomId?: string; micEnabled: boolean; camEnabled: boolean }) => {
+  socket.on(SOCKET_EVENTS.AV_STATE_CHANGE, (rawData: unknown) => {
     try {
-      const roomId = data?.roomId ?? data?.publicId ?? getRoomForSocket(socket.id);
-      if (roomId) {
-        if (!roomAvStates.has(roomId)) {
-          roomAvStates.set(roomId, new Map());
-        }
-        const stateObj = { micEnabled: !!data.micEnabled, camEnabled: !!data.camEnabled };
-        roomAvStates.get(roomId)!.set(socket.id, stateObj);
-        roomAvStates.get(roomId)!.set(user.id, stateObj);
+      const roomId = getRoomForSocket(socket.id);
+      if (!roomId) return;
 
-        io.to(roomId).emit('av:state_broadcast', {
-          socketId: socket.id,
-          userId: user.id,
-          micEnabled: !!data.micEnabled,
-          camEnabled: !!data.camEnabled,
-        });
+      const parsed = AvStateChangeSchema.safeParse(rawData);
+      if (!parsed.success) return;
+
+      const data = parsed.data;
+      if (!roomAvStates.has(roomId)) {
+        roomAvStates.set(roomId, new Map());
       }
+      const prev = roomAvStates.get(roomId)!.get(user.id);
+      const micEnabled = data.micEnabled ?? data.mic ?? prev?.micEnabled ?? false;
+      const camEnabled = data.camEnabled ?? data.camera ?? prev?.camEnabled ?? false;
+      const screenEnabled = data.screen ?? prev?.screenEnabled ?? false;
+
+      const stateObj = { micEnabled, camEnabled, screenEnabled };
+      roomAvStates.get(roomId)!.set(socket.id, stateObj);
+      roomAvStates.get(roomId)!.set(user.id, stateObj);
+
+      io.to(roomId).emit(SOCKET_EVENTS.AV_STATE_BROADCAST, {
+        socketId: socket.id,
+        userId: user.id,
+        displayName: user.displayName,
+        micEnabled,
+        camEnabled,
+        screenEnabled,
+        mic: micEnabled,
+        camera: camEnabled,
+        screen: screenEnabled,
+      });
     } catch (error) {
       logger.error({ error, socketId: socket.id }, 'av:state_change failed');
     }

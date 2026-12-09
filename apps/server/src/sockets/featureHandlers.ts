@@ -178,23 +178,4 @@ export function featureHandlers(
       logger.error({ err }, 'READY_ACK error');
     }
   });
-
-  // ─── A/V Controls (Mic, Camera, Screen) ───────────────────
-  socket.on(SOCKET_EVENTS.AV_STATE_CHANGE, (data: { mic?: boolean; camera?: boolean; screen?: boolean }) => {
-    try {
-      const roomId = getRoomForSocket(socket.id);
-      if (!roomId) return;
-
-      socket.to(roomId).emit(SOCKET_EVENTS.AV_STATE_BROADCAST, {
-        socketId: socket.id,
-        userId: user.id,
-        displayName: user.displayName,
-        mic: !!data?.mic,
-        camera: !!data?.camera,
-        screen: !!data?.screen,
-      });
-    } catch (err) {
-      logger.error({ err }, 'AV_STATE_CHANGE error');
-    }
-  });
 }

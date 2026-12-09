@@ -192,12 +192,31 @@ model ChatMessage {
   displayName String
   body        String
   type        MessageType @default(TEXT)
+  editedAt    DateTime?
+  replyToId   String?
   createdAt   DateTime    @default(now())
 
-  room Room  @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user User? @relation(fields: [userId], references: [id])
+  room      Room                  @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User?                 @relation(fields: [userId], references: [id])
+  replyTo   ChatMessage?          @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   ChatMessage[]         @relation("MessageReplies")
+  reactions ChatMessageReaction[]
 
   @@index([roomId, createdAt])
+  @@index([replyToId])
+}
+
+model ChatMessageReaction {
+  id            String   @id @default(uuid())
+  messageId     String
+  participantId String
+  emoji         String
+  createdAt     DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, participantId, emoji])
+  @@index([messageId])
 }
 
 model Reaction {

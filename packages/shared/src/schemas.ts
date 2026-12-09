@@ -83,7 +83,32 @@ export const VideoReadySchema = z.object({
 });
 
 export const ChatSendSchema = z.object({
-  body: z.string().min(1).max(500),
+  body: z.string().trim().min(1).max(500),
+  replyToId: z.string().min(1).optional(),
+});
+
+export const ChatEditSchema = z.object({
+  messageId: z.string().min(1),
+  body: z.string().trim().min(1).max(500),
+});
+
+export const ChatReactionSchema = z.object({
+  messageId: z.string().min(1),
+  emoji: z.string().trim().min(1).max(16),
+});
+
+export const ChatHistoryRequestSchema = z.object({
+  limit: z.number().int().min(1).max(100).optional(),
+});
+
+export const AvStateChangeSchema = z.object({
+  publicId: z.string().optional(),
+  roomId: z.string().optional(),
+  micEnabled: z.boolean().optional(),
+  camEnabled: z.boolean().optional(),
+  mic: z.boolean().optional(),
+  camera: z.boolean().optional(),
+  screen: z.boolean().optional(),
 });
 
 export const ReactionSendSchema = z.object({
@@ -124,13 +149,33 @@ export const ParticipantSchema = z.object({
 export type Participant = z.infer<typeof ParticipantSchema>;
 
 // ─── Chat Message ───────────────────────────────────────────
+export const ChatReactionSummarySchema = z.object({
+  emoji: z.string(),
+  count: z.number().int().nonnegative(),
+  userIds: z.array(z.string()),
+});
+export type ChatReactionSummary = z.infer<typeof ChatReactionSummarySchema>;
+
+export const ChatReplyPreviewSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  body: z.string(),
+  userId: z.string().nullable().optional(),
+});
+export type ChatReplyPreview = z.infer<typeof ChatReplyPreviewSchema>;
+
 export const ChatMessageSchema = z.object({
   id: z.string(),
   displayName: z.string(),
   body: z.string(),
   createdAt: z.string(),
+  editedAt: z.string().nullable().optional(),
   userId: z.string().nullable().optional(),
+  guestId: z.string().nullable().optional(),
   type: z.enum(['TEXT', 'SYSTEM']).default('TEXT'),
+  replyToId: z.string().nullable().optional(),
+  replyTo: ChatReplyPreviewSchema.nullable().optional(),
+  reactions: z.array(ChatReactionSummarySchema).optional(),
 });
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 

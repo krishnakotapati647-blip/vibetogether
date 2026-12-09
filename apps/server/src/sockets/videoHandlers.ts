@@ -1,14 +1,15 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import type { Logger } from 'pino';
 import type { SocketUser } from './index.js';
-import { getRoomForSocket } from './roomHandlers.js';
+import { getRoomForSocket, roomHosts } from './roomHandlers.js';
+import { roomStore } from '../services/roomStore.js';
 import {
   SOCKET_EVENTS,
   VideoLoadSchema,
   VideoCommandSchema,
   VideoBufferingSchema,
 } from '@vibetogether/shared';
-import type { PlaybackState } from '@vibetogether/shared';
+import type { ControlMode, PlaybackState } from '@vibetogether/shared';
 
 // ─── Per-room playback state ────────────────────────────────
 const roomPlayback = new Map<string, PlaybackState>();
@@ -42,6 +43,35 @@ function broadcastSync(io: SocketIOServer, roomId: string, state: PlaybackState)
   io.to(roomId).emit(SOCKET_EVENTS.VIDEO_SYNC, state);
 }
 
+async function resolveAndAuthorizePlayback(
+  socket: Socket,
+  user: SocketUser
+): Promise<{ roomId: string; hostId: string; controlMode: ControlMode; current: PlaybackState | null } | null> {
+  const roomId = getRoomForSocket(socket.id);
+  if (!roomId) {
+    socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+      code: 'NOT_IN_ROOM',
+      message: 'You must join a room first',
+    });
+    return null;
+  }
+
+  const current = getPlayback(roomId);
+  const roomRecord = await roomStore.findByPublicId(roomId).catch(() => null);
+  const hostId = roomHosts.get(roomId) ?? current?.hostId ?? roomRecord?.hostId ?? user.id;
+  const controlMode: ControlMode = current?.controlMode ?? roomRecord?.controlMode ?? 'EVERYONE';
+
+  if ((controlMode === 'HOST_ONLY' || controlMode === 'REQUEST') && user.id !== hostId) {
+    socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
+      code: 'FORBIDDEN',
+      message: 'Only the host can control playback in this room',
+    });
+    return null;
+  }
+
+  return { roomId, hostId, controlMode, current };
+}
+
 // ─── Handler ────────────────────────────────────────────────
 export function videoHandlers(
   io: SocketIOServer,
@@ -50,17 +80,11 @@ export function videoHandlers(
   logger: Logger,
 ) {
   // ── video:load ────────────────────────────────────────────
-  socket.on(SOCKET_EVENTS.VIDEO_LOAD, (data: unknown) => {
+  socket.on(SOCKET_EVENTS.VIDEO_LOAD, async (data: unknown) => {
     try {
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
-      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
-      if (!roomId) {
-        socket.emit(SOCKET_EVENTS.ROOM_ERROR, {
-          code: 'NOT_IN_ROOM',
-          message: 'You must join a room first',
-        });
-        return;
-      }
+      const authz = await resolveAndAuthorizePlayback(socket, user);
+      if (!authz) return;
+      const { roomId, hostId, controlMode, current } = authz;
 
       const parsed = VideoLoadSchema.safeParse(data);
       if (!parsed.success) {
@@ -71,7 +95,6 @@ export function videoHandlers(
         return;
       }
 
-      const current = getPlayback(roomId);
       const now = Date.now();
       const state: PlaybackState = {
         version: current ? current.version + 1 : 1,
@@ -81,8 +104,8 @@ export function videoHandlers(
         anchorPositionMs: 0,
         anchorServerTs: now,
         rate: 1,
-        hostId: current?.hostId ?? user.id,
-        controlMode: current?.controlMode ?? 'EVERYONE',
+        hostId,
+        controlMode,
         updatedBy: user.id,
       };
 
@@ -103,12 +126,13 @@ export function videoHandlers(
   });
 
   // ── video:play ────────────────────────────────────────────
-  socket.on(SOCKET_EVENTS.VIDEO_PLAY, (data: unknown) => {
+  socket.on(SOCKET_EVENTS.VIDEO_PLAY, async (data: unknown) => {
     try {
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
-      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
-      if (!roomId) return;
+      const authz = await resolveAndAuthorizePlayback(socket, user);
+      if (!authz) return;
+      const { roomId, hostId, controlMode, current } = authz;
 
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
@@ -116,11 +140,10 @@ export function videoHandlers(
         ? raw.baseVersion
         : 0;
 
-      let current = getPlayback(roomId);
       const now = Date.now();
 
       if (!current) {
-        current = {
+        const created: PlaybackState = {
           version: 1,
           mediaId: null,
           mediaType: 'youtube',
@@ -128,12 +151,12 @@ export function videoHandlers(
           anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
-          hostId: user.id,
-          controlMode: 'EVERYONE',
+          hostId,
+          controlMode,
           updatedBy: user.id,
         };
-        setPlayback(roomId, current);
-        broadcastSync(io, roomId, current);
+        setPlayback(roomId, created);
+        broadcastSync(io, roomId, created);
         return;
       }
 
@@ -161,12 +184,13 @@ export function videoHandlers(
   });
 
   // ── video:pause ───────────────────────────────────────────
-  socket.on(SOCKET_EVENTS.VIDEO_PAUSE, (data: unknown) => {
+  socket.on(SOCKET_EVENTS.VIDEO_PAUSE, async (data: unknown) => {
     try {
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
-      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
-      if (!roomId) return;
+      const authz = await resolveAndAuthorizePlayback(socket, user);
+      if (!authz) return;
+      const { roomId, hostId, controlMode, current } = authz;
 
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
@@ -174,11 +198,10 @@ export function videoHandlers(
         ? raw.baseVersion
         : 0;
 
-      let current = getPlayback(roomId);
       const now = Date.now();
 
       if (!current) {
-        current = {
+        const created: PlaybackState = {
           version: 1,
           mediaId: null,
           mediaType: 'youtube',
@@ -186,12 +209,12 @@ export function videoHandlers(
           anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
-          hostId: user.id,
-          controlMode: 'EVERYONE',
+          hostId,
+          controlMode,
           updatedBy: user.id,
         };
-        setPlayback(roomId, current);
-        broadcastSync(io, roomId, current);
+        setPlayback(roomId, created);
+        broadcastSync(io, roomId, created);
         return;
       }
 
@@ -219,12 +242,13 @@ export function videoHandlers(
   });
 
   // ── video:seek ────────────────────────────────────────────
-  socket.on(SOCKET_EVENTS.VIDEO_SEEK, (data: unknown) => {
+  socket.on(SOCKET_EVENTS.VIDEO_SEEK, async (data: unknown) => {
     try {
-      const raw = (data && typeof data === 'object') ? (data as any) : {};
-      const roomId = raw?.roomId || raw?.publicId || getRoomForSocket(socket.id);
-      if (!roomId) return;
+      const authz = await resolveAndAuthorizePlayback(socket, user);
+      if (!authz) return;
+      const { roomId, hostId, controlMode, current } = authz;
 
+      const raw = (data && typeof data === 'object') ? (data as any) : {};
       const pos = typeof raw.positionMs === 'number' && !isNaN(raw.positionMs) && raw.positionMs >= 0
         ? Math.round(raw.positionMs)
         : 0;
@@ -232,11 +256,10 @@ export function videoHandlers(
         ? raw.baseVersion
         : 0;
 
-      let current = getPlayback(roomId);
       const now = Date.now();
 
       if (!current) {
-        current = {
+        const created: PlaybackState = {
           version: 1,
           mediaId: null,
           mediaType: 'youtube',
@@ -244,12 +267,12 @@ export function videoHandlers(
           anchorPositionMs: pos,
           anchorServerTs: now,
           rate: 1,
-          hostId: user.id,
-          controlMode: 'EVERYONE',
+          hostId,
+          controlMode,
           updatedBy: user.id,
         };
-        setPlayback(roomId, current);
-        broadcastSync(io, roomId, current);
+        setPlayback(roomId, created);
+        broadcastSync(io, roomId, created);
         return;
       }
 
@@ -279,15 +302,15 @@ export function videoHandlers(
   });
 
   // ── video:rate (playback speed) ───────────────────────────
-  socket.on(SOCKET_EVENTS.VIDEO_RATE, (data: { rate: number; baseVersion?: number }) => {
+  socket.on(SOCKET_EVENTS.VIDEO_RATE, async (data: { rate: number; baseVersion?: number }) => {
     try {
-      const roomId = getRoomForSocket(socket.id);
-      if (!roomId) return;
+      const authz = await resolveAndAuthorizePlayback(socket, user);
+      if (!authz) return;
+      const { roomId, current } = authz;
 
       const rate = Number(data?.rate);
       if (isNaN(rate) || rate < 0.25 || rate > 4.0) return;
 
-      const current = getPlayback(roomId);
       if (!current) return;
 
       const updated: PlaybackState = {
