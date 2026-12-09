@@ -1,3 +1,8 @@
+// Provide ephemeral test-only LiveKit credentials if not set in local env
+process.env.LIVEKIT_URL ||= 'wss://test-livekit.example.invalid';
+process.env.LIVEKIT_API_KEY ||= 'test-api-key';
+process.env.LIVEKIT_API_SECRET ||= 'test-api-secret-for-unit-jwt-only';
+
 import { httpServer } from '../index.js';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@vibetogether/shared';
@@ -93,8 +98,19 @@ async function run() {
     const room = (await createRes.json()) as any;
     const roomId = room.publicId;
 
-    // 3. Mint LiveKit tokens
-    console.log('\n--- 3. Minting LiveKit Access Tokens for Multi-User Call ---');
+    // 3. Join room for Alice & Bob, then Mint LiveKit tokens
+    console.log('\n--- 3. Joining Room & Minting LiveKit Access Tokens for Multi-User Call ---');
+    await fetch(`${SERVER_URL}/api/rooms/${roomId}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+      body: JSON.stringify({ displayName: 'LiveKitAlice' }),
+    });
+    await fetch(`${SERVER_URL}/api/rooms/${roomId}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bob.token}` },
+      body: JSON.stringify({ displayName: 'LiveKitBob' }),
+    });
+
     const hostTokenRes = await fetch(`${SERVER_URL}/api/rooms/${roomId}/livekit-token`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${host.token}` },

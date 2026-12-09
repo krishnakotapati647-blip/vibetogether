@@ -31,6 +31,10 @@ export const SOCKET_EVENTS = {
   // Chat events
   CHAT_SEND: 'chat:send',
   CHAT_MESSAGE: 'chat:message',
+  CHAT_EDIT: 'chat:edit',
+  CHAT_EDITED: 'chat:edited',
+  CHAT_REACTION: 'chat:reaction',
+  CHAT_REACTION_UPDATED: 'chat:reaction_updated',
   CHAT_TYPING: 'chat:typing',
   CHAT_TYPING_UPDATE: 'chat:typing_update',
   CHAT_HISTORY: 'chat:history',

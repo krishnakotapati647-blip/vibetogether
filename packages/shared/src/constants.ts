@@ -27,7 +27,11 @@ export const RESUME_LEAD_TIME_MS = 500;
 // Chat
 export const CHAT_MAX_LENGTH = 500;
 export const CHAT_HISTORY_SIZE = 100;
+export const CHAT_EDIT_WINDOW_MS = 60 * 60 * 1000; // 60 minutes
 export const CHAT_RATE_LIMIT = { count: 5, windowSec: 5 };
+export const CHAT_EDIT_RATE_LIMIT = { count: 10, windowSec: 10 };
+export const CHAT_REACTION_RATE_LIMIT = { count: 20, windowSec: 10 };
+export const CHAT_REACTION_EMOJIS = ['❤️', '👍', '🔥', '😂', '😮', '😢'] as const;
 
 // Reactions
 export const REACTION_RATE_LIMIT = { count: 10, windowSec: 5 };
